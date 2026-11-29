@@ -100,7 +100,7 @@ fun Route.ownerParentAccessRoutes() {
                     CASE WHEN a.account_status='SUSPENDED' AND a.suspended_until IS NOT NULL AND a.suspended_until<=now()
                          THEN 'ACTIVE' ELSE COALESCE(a.account_status,'ACTIVE') END,
                     COALESCE(a.enabled_features,
-                      '["PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC"]'::jsonb)::text,
+                      '["PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC","DEVICE_REPORTS","DEVICE_ACTIVITY_HISTORY"]'::jsonb)::text,
                     a.note,
                     COALESCE((SELECT jsonb_agg(jsonb_build_object(
                         'kidsDeviceId',b.kids_device_id,'deviceStatus',COALESCE(x.device_status,'ACTIVE'),'permitStatus',
