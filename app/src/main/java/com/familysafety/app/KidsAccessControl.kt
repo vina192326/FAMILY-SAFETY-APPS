@@ -101,12 +101,6 @@ internal object KidsAccessGrantStore {
     }
 
 
-            "PENDING_GUARDIAN" -> "WAITING FOR PARENT APPROVAL"
-            "EXPIRED" -> "EXPIRED"
-            "REVOKED" -> "REVOKED"
-            else -> "STOPPED"
-        }
-
     fun durationLabel(context: Context, capability: String): String = duration(context, capability).label
 
     fun setDuration(context: Context, capability: String, code: String) {
