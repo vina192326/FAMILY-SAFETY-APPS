@@ -251,3 +251,15 @@ fun Route.ownerAuthenticationRoutes() {
         }
     }
 }
+
+/** Public read-only support contact; only a valid Owner session can change it. */
+fun Route.publicSupportRoutes() {
+    get("/v1/support/contact") {
+        val value = ownerDb.connection.use { connection ->
+            connection.prepareStatement("SELECT setting_value FROM app_settings WHERE setting_key='whatsapp_support_number'")
+                .use { statement -> statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else "" } }
+        }
+        call.respond(mapOf("whatsappNumber" to value))
+    }
+}
+
