@@ -45,3 +45,20 @@ Parent and Kids remain device-registered without conventional account login. The
 - CI verifies all 20 migrations, the multi-parent composite keys, and Lifetime schema.
 - Production payment verification still requires real Razorpay credentials and a configured webhook secret in the deployment secret manager. No secrets belong in Git or chat.
 - Reinstall recovery must be verified on a physical Android device using the same signed APK before claiming end-to-end success. Android ID is stable across ordinary reinstall in the normal Android app-signing scope, but it is not an unforgeable hardware attestation.
+
+
+## Android app integration update (2026-11-29)
+- Parent app now opens Razorpay Checkout using the server-created order ID and configured public Key ID.
+- On the Razorpay success callback, the app sends the payment ID and signature to the backend. The backend independently checks HMAC, payment status, amount, currency and order ID before issuing the Permit.
+- Payment callback identifiers are retained locally until server verification succeeds. The Parent screen includes a verification retry action so a network delay does not instruct the user to pay again.
+- Parent can request Lifetime Access from the verified pairing screen; the app opens the configured WhatsApp support contact with a request message. Lifetime is still absent from the paid plan catalogue and has no public price.
+- Parent Child Profile now displays Permit ID/code, plan, activation time, exact expiry/NEVER, status, renewal label and renewal history.
+- A password-protected Owner Console was added behind a discreet seven-tap gesture on the existing app title; it can create paid plans, review/approve/reject Lifetime requests, and update the WhatsApp support number. The existing Parent dashboard layout is not redesigned.
+- Owner Console password is masked on entry. Owner authentication is still enforced by the backend and requires deployment-configured Owner password hash and TOKEN_PEPPER.
+
+## Remaining release gates
+- Android CI must pass after the Razorpay SDK and Owner Console additions; emulator smoke test result must be reviewed.
+- Configure Razorpay Key ID/Secret and webhook secret in the deployment secret manager; do not place secrets in source.
+- Configure the Owner password hash, optional Owner ID and TOKEN_PEPPER in deployment secrets.
+- Set a real HTTPS API base URL at Android build time. A custom domain is not required; the hosting provider HTTPS hostname is sufficient.
+- Run sandbox payment/capture/webhook tests, and a physical-device same-signature uninstall/reinstall test. A debug APK build alone does not prove production payment or physical recovery.
