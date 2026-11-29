@@ -144,6 +144,7 @@ internal class KidsPendingSyncWorker(context: Context, params: WorkerParameters)
     override suspend fun doWork(): Result = try {
         val context = applicationContext
         val api = KidsApi(context)
+        runCatching { api.reconnect() }
         api.flushPendingSync()
         val snapshot = permissionSnapshot(context)
         runCatching { api.uploadPermissions(snapshot) }
