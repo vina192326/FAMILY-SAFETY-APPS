@@ -401,6 +401,7 @@ private fun KidsModeScreen(api: KidsApi) {
     var safetyBusy by remember { mutableStateOf(false) }
     var safetyMessage by remember { mutableStateOf("Use SOS if you need urgent help. Check-In tells your linked Parent that you are safe.") }
     var lastSosId by remember { mutableStateOf("") }
+    var lastSosQueued by remember { mutableStateOf(false) }
     var latestSafetyEvents by remember { mutableStateOf(JSONArray()) }
 
     val runtimeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -520,6 +521,7 @@ private fun KidsModeScreen(api: KidsApi) {
                                         val latest = rows.optJSONObject(0)
                                         if (latest != null) {
                                             lastSosId = if (latest.optString("eventType") == "SOS" && latest.optString("state") == "OPEN") latest.optString("id") else ""
+                                            lastSosQueued = false
                                             safetyMessage = "${latest.optString("eventType")} status: ${latest.optString("state")}. ${if (latest.optString("state") == "ACKNOWLEDGED") "Parent has acknowledged." else "Refresh to check for a response."}"
                                         } else safetyMessage = "No SOS or Check-In events have been sent from this device yet."
                                     }.onFailure { safetyMessage = "Could not refresh Parent response: ${it.message}" }
@@ -531,13 +533,19 @@ private fun KidsModeScreen(api: KidsApi) {
                                 Text("Latest event: ${latest.optString("eventType")} • ${latest.optString("state")}",
                                     style = MaterialTheme.typography.bodySmall)
                             }
-                            if (lastSosId.isNotBlank()) {
+                            if (lastSosId.isNotBlank() || lastSosQueued) {
                                 OutlinedButton(enabled = !safetyBusy, onClick = {
                                     scope.launch {
                                         safetyBusy = true
-                                        runCatching { api.cancelSafetyEvent(lastSosId) }
-                                            .onSuccess { safetyMessage = if (it.optString("status") == "QUEUED") "SOS cancellation queued until online." else "SOS cancelled." ; lastSosId = "" }
-                                            .onFailure { safetyMessage = "Could not cancel SOS: ${it.message}" }
+                                        if (lastSosQueued && lastSosId.isBlank()) {
+                                            KidsPendingSyncStore.discardQueuedSafetyEvent(context, "SOS")
+                                            safetyMessage = "Offline SOS cancelled before delivery."
+                                            lastSosQueued = false
+                                        } else {
+                                            runCatching { api.cancelSafetyEvent(lastSosId) }
+                                                .onSuccess { safetyMessage = if (it.optString("status") == "QUEUED") "SOS cancellation queued until online." else "SOS cancelled."; lastSosId = ""; lastSosQueued = false }
+                                                .onFailure { safetyMessage = "Could not cancel SOS: ${it.message}" }
+                                        }
                                         safetyBusy = false
                                     }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Cancel SOS") }
