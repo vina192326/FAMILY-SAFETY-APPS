@@ -24,7 +24,8 @@ import java.util.UUID
     val durationUnit: String,
     val historyDays: Int = 7,
     val capabilities: List<String> = emptyList(),
-    val isPublic: Boolean = true
+    val isPublic: Boolean = true,
+    val active: Boolean = true
 )
 @Serializable data class OwnerPlanUpdateRequest(val name: String, val amountPaise: Long, val durationValue: Int, val durationUnit: String, val active: Boolean = true)
 @Serializable data class ParentLifetimeRequest(val pairingSessionId: String)
@@ -80,11 +81,11 @@ fun Route.subscriptionAndLifetimeRoutes() {
             familyDb.connection.use { c ->
                 c.prepareStatement("""INSERT INTO subscription_plans
                     (id,name,amount_paise,currency,duration_value,duration_unit,history_days,capabilities,is_public,active)
-                    VALUES(?,?,?,'INR',?,?,?,?::jsonb,?,true)""").use { p ->
+                    VALUES(?,?,?,'INR',?,?,?,?::jsonb,?,?)""").use { p ->
                     p.setObject(1,id); p.setString(2,req.name.trim()); p.setLong(3,req.amountPaise)
                     p.setInt(4,req.durationValue); p.setString(5,unit); p.setInt(6,req.historyDays)
                     p.setString(7,Json.encodeToString(req.capabilities.distinct()))
-                    p.setBoolean(8,req.isPublic); p.executeUpdate()
+                    p.setBoolean(8,req.isPublic); p.setBoolean(9,req.active); p.executeUpdate()
                 }
             }
             call.respond(HttpStatusCode.Created, mapOf("id" to id.toString(), "status" to "CREATED"))
