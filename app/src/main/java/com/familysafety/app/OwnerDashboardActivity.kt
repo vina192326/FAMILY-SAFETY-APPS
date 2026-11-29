@@ -10,6 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 
@@ -56,7 +59,9 @@ private fun OwnerDashboard(api: OwnerApi) {
                 if (!loggedIn) {
                     item { Text("Secure Owner access", style = MaterialTheme.typography.titleLarge) }
                     item { OutlinedTextField(userId, { userId = it }, Modifier.fillMaxWidth(), label = { Text("Owner ID (if configured)") }, singleLine = true) }
-                    item { OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Owner password") }, singleLine = true) }
+                    item { OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Owner password") },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)) }
                     item {
                         Button(enabled = password.isNotBlank() && !busy, onClick = {
                             scope.launch {
