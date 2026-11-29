@@ -9,6 +9,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -24,6 +25,7 @@ import java.util.UUID
     val isPublic: Boolean = true
 )
 @Serializable data class ParentLifetimeRequest(val pairingSessionId: String)
+@Serializable data class OwnerPlanSummary(val id: String, val name: String, val amountPaise: Long, val currency: String, val durationValue: Int, val durationUnit: String, val historyDays: Int, val capabilities: List<String>, val isPublic: Boolean, val active: Boolean)
 @Serializable data class PermitStatusResponse(
     val permitId: String, val permitCode: String, val plan: String,
     val status: String, val activatedAt: String, val expiresAt: String?,
@@ -49,12 +51,10 @@ fun Route.subscriptionAndLifetimeRoutes() {
                     history_days,capabilities::text,is_public,active FROM subscription_plans
                     WHERE is_lifetime_plan=false ORDER BY created_at DESC""").use { p ->
                     p.executeQuery().use { r -> buildList {
-                        while (r.next()) add(mapOf(
-                            "id" to r.getObject(1).toString(), "name" to r.getString(2),
-                            "amountPaise" to r.getLong(3), "currency" to r.getString(4),
-                            "durationValue" to r.getInt(5), "durationUnit" to r.getString(6),
-                            "historyDays" to r.getInt(7), "capabilities" to r.getString(8),
-                            "isPublic" to r.getBoolean(9), "active" to r.getBoolean(10)
+                        while (r.next()) add(OwnerPlanSummary(
+                            r.getObject(1).toString(), r.getString(2), r.getLong(3), r.getString(4),
+                            r.getInt(5), r.getString(6), r.getInt(7),
+                            Json.decodeFromString(r.getString(8)), r.getBoolean(9), r.getBoolean(10)
                         ))
                     } }
                 }
