@@ -395,6 +395,10 @@ private fun KidsModeScreen(api: KidsApi) {
     var pairingStatus by remember { mutableStateOf("Checking Parent link…") }
     var isPaired by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var sosConfirm by remember { mutableStateOf(false) }
+    var safetyBusy by remember { mutableStateOf(false) }
+    var safetyMessage by remember { mutableStateOf("Use SOS if you need urgent help. Check-In tells your linked Parent that you are safe.") }
+    var lastSosId by remember { mutableStateOf("") }
 
     val runtimeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val granted = result.values.any { it }
@@ -449,6 +453,48 @@ private fun KidsModeScreen(api: KidsApi) {
                             OutlinedButton(enabled = ready && !busy && !isPaired, onClick = {
                                 scope.launch { busy = true; runCatching { val code = api.rotateOtp(); otp = code.optString("pairingOtp"); expiry = code.optString("expiresAt"); message = "A new pairing code is ready." }.onFailure { error = it.message }; busy = false }
                             }) { Text("Generate new code") }
+                        }
+                    }
+                }
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Safety Check-In", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("SOS and Check-In are sent only when you press the button. If location sharing is active, the current available location may be included.")
+                            Button(enabled = ready && isPaired && !safetyBusy, onClick = { sosConfirm = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (safetyBusy) "Sending…" else "SOS — I need help")
+                            }
+                            OutlinedButton(enabled = ready && isPaired && !safetyBusy, onClick = {
+                                scope.launch {
+                                    safetyBusy = true
+                                    runCatching {
+                                        val available = collectKidsTelemetry(context)
+                                        val location = if (KidsAccessGrantStore.active(context, "LOCATION") &&
+                                            available.has("latitude") && available.has("longitude")) {
+                                            JSONObject().put("latitude", available.getDouble("latitude"))
+                                                .put("longitude", available.getDouble("longitude"))
+                                        } else null
+                                        api.sendSafetyEvent("CHECK_IN", "I'm safe", location)
+                                    }.onSuccess { result ->
+                                        safetyMessage = if (result.optString("status") == "QUEUED")
+                                            "Check-In is saved securely on this device and has not reached Parent yet. It will retry when online."
+                                        else "Check-In sent to Parent. Waiting for acknowledgement."
+                                    }.onFailure { safetyMessage = "Check-In not sent: ${it.message}" }
+                                    safetyBusy = false
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("I'm Safe — Check-In") }
+                            if (lastSosId.isNotBlank()) {
+                                OutlinedButton(enabled = !safetyBusy, onClick = {
+                                    scope.launch {
+                                        safetyBusy = true
+                                        runCatching { api.cancelSafetyEvent(lastSosId) }
+                                            .onSuccess { safetyMessage = if (it.optString("status") == "QUEUED") "SOS cancellation queued until online." else "SOS cancelled." ; lastSosId = "" }
+                                            .onFailure { safetyMessage = "Could not cancel SOS: ${it.message}" }
+                                        safetyBusy = false
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Cancel SOS") }
+                            }
+                            Text(safetyMessage, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -527,6 +573,39 @@ private fun KidsModeScreen(api: KidsApi) {
                             busy = false
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Syncing…" else "Sync with Parent now") }
+                }
+                if (sosConfirm) {
+                    item {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { sosConfirm = false },
+                            title = { Text("Send emergency SOS?") },
+                            text = { Text("This sends an SOS alert to your linked Parent. If the phone is offline, the alert is queued and is not delivered until internet returns. If you are in immediate danger, contact local emergency services too.") },
+                            confirmButton = {
+                                Button(onClick = {
+                                    sosConfirm = false
+                                    scope.launch {
+                                        safetyBusy = true
+                                        runCatching {
+                                            val available = collectKidsTelemetry(context)
+                                            val location = if (KidsAccessGrantStore.active(context, "LOCATION") &&
+                                                available.has("latitude") && available.has("longitude")) {
+                                                JSONObject().put("latitude", available.getDouble("latitude"))
+                                                    .put("longitude", available.getDouble("longitude"))
+                                            } else null
+                                            api.sendSafetyEvent("SOS", "Emergency help requested", location)
+                                        }.onSuccess { result ->
+                                            lastSosId = result.optString("id")
+                                            safetyMessage = if (result.optString("status") == "QUEUED")
+                                                "SOS saved securely offline. It has NOT reached Parent yet; it will retry when connected."
+                                            else "SOS sent to Parent. Keep the phone connected if possible."
+                                        }.onFailure { safetyMessage = "SOS not sent: ${it.message}" }
+                                        safetyBusy = false
+                                    }
+                                }) { Text("Send SOS") }
+                            },
+                            dismissButton = { OutlinedButton(onClick = { sosConfirm = false }) { Text("Cancel") } }
+                        )
+                    }
                 }
                 item { Text("Device ID: ${api.deviceId()}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item { Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant) }
