@@ -41,6 +41,29 @@ internal fun parentFeatureAllowed(parentId: UUID, feature: String): Boolean =
 
 fun Route.ownerParentAccessRoutes() {
     route("/v1/private/parent-access") {
+        get("/audit") {
+            if (!ownerSessionValid(call)) return@get call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val parentId = call.request.queryParameters["parentDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            val rows = familyDb.connection.use { db ->
+                val sql = if (parentId == null)
+                    """SELECT id,action,target_type,parent_device_id,kids_device_id,details::text,created_at
+                       FROM owner_access_audit ORDER BY created_at DESC LIMIT 500"""
+                else
+                    """SELECT id,action,target_type,parent_device_id,kids_device_id,details::text,created_at
+                       FROM owner_access_audit WHERE parent_device_id=? ORDER BY created_at DESC LIMIT 500"""
+                db.prepareStatement(sql).use { p ->
+                    if (parentId != null) p.setObject(1, parentId)
+                    p.executeQuery().use { r -> buildList {
+                        while (r.next()) add(mapOf(
+                            "id" to r.getLong(1), "action" to r.getString(2), "targetType" to r.getString(3),
+                            "parentDeviceId" to r.getObject(4)?.toString(), "kidsDeviceId" to r.getObject(5)?.toString(),
+                            "details" to Json.parseToJsonElement(r.getString(6)), "createdAt" to r.getObject(7).toString()
+                        ))
+                    } }
+                }
+            }
+            call.respond(rows)
+        }
         get {
             if (!ownerSessionValid(call)) return@get call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
             val rows = familyDb.connection.use { c ->
@@ -91,6 +114,14 @@ fun Route.ownerParentAccessRoutes() {
                         p.setObject(1,parentId); p.setString(2,status)
                         p.setString(3,Json.encodeToString(features)); p.setString(4,req.note.trim()); p.executeUpdate()
                     }
+                    c.prepareStatement("""INSERT INTO owner_access_audit(action,target_type,parent_device_id,details)
+                        VALUES('PARENT_ACCESS_UPDATED','PARENT',?,?::jsonb)""").use { p ->
+                        p.setObject(1, parentId)
+                        p.setString(2, Json.encodeToString(mapOf(
+                            "accountStatus" to status, "enabledFeatures" to features, "note" to req.note.trim()
+                        )))
+                        p.executeUpdate()
+                    }
                     if (status == "DELETED") {
                         c.prepareStatement("UPDATE app_devices SET token_hash=encode(gen_random_bytes(32),'hex') WHERE id=? AND role='PARENT'").use { p ->
                             p.setObject(1,parentId); p.executeUpdate()
@@ -131,6 +162,10 @@ fun Route.ownerParentAccessRoutes() {
                         p.setObject(1,parentId); p.executeUpdate()
                     }
                     c.prepareStatement("UPDATE permits SET revoked_at=COALESCE(revoked_at,now()) WHERE parent_device_id=?").use { p ->
+                        p.setObject(1,parentId); p.executeUpdate()
+                    }
+                    c.prepareStatement("""INSERT INTO owner_access_audit(action,target_type,parent_device_id,details)
+                        VALUES('PARENT_DELETED','PARENT',?,'{"confirmationRequired":true}'::jsonb)""").use { p ->
                         p.setObject(1,parentId); p.executeUpdate()
                     }
                     c.commit()
