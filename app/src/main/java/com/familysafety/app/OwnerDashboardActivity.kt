@@ -52,6 +52,9 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var freeGrants by remember { mutableStateOf(JSONArray()) }
     var parentAccounts by remember { mutableStateOf(JSONArray()) }
     var auditRows by remember { mutableStateOf(JSONArray()) }
+    var selectedKidsParentId by remember { mutableStateOf("") }
+    var kidsDeviceRows by remember { mutableStateOf(JSONArray()) }
+    var confirmRemoveKids by remember { mutableStateOf("") }
     var confirmDeleteParent by remember { mutableStateOf("") }
     var freeParentId by remember { mutableStateOf("") }
     var freeKidsId by remember { mutableStateOf("") }
@@ -292,9 +295,94 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                         busy = false
                                     }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("View Account Action History") }
+                                OutlinedButton(enabled = !busy, onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        runCatching {
+                                            selectedKidsParentId = parentId
+                                            kidsDeviceRows = api.parentKidsDevices(parentId)
+                                            message = "Loaded linked Kids devices for this Parent only."
+                                        }.onFailure { message = it.message ?: "Unable to load Kids devices" }
+                                        busy = false
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Manage Connected Kids Devices") }
                             }
                         }
                     }
+                    if (selectedKidsParentId.isNotBlank()) {
+                        item { Text("Individual Kids Device Control • Parent: $selectedKidsParentId", style = MaterialTheme.typography.titleMedium) }
+                        if (kidsDeviceRows.length() == 0) item { Text("No linked Kids devices for this Parent.") }
+                        items((0 until kidsDeviceRows.length()).toList()) { index ->
+                            val device = kidsDeviceRows.optJSONObject(index) ?: org.json.JSONObject()
+                            val kidsId = device.optString("kidsDeviceId")
+                            val available = listOf("LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS")
+                            val featuresJson = device.optJSONArray("enabledFeatures") ?: JSONArray()
+                            val selectedDeviceFeatures = remember(kidsId, featuresJson.toString()) {
+                                mutableStateListOf<String>().apply { for (i in 0 until featuresJson.length()) add(featuresJson.optString(i)) }
+                            }
+                            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Kids Device: $kidsId", style = MaterialTheme.typography.titleSmall)
+                                Text("Device: ${device.optString("deviceStatus")} • Permit: ${device.optString("permitStatus")} • Plan: ${device.optString("planName")}", style = MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf("ACTIVE","SUSPENDED","BLOCKED").forEach { state ->
+                                        TextButton(enabled = !busy, onClick = {
+                                            scope.launch {
+                                                busy = true
+                                                runCatching {
+                                                    api.updateKidsDeviceAccess(selectedKidsParentId,kidsId,state,JSONArray(selectedDeviceFeatures.toList()))
+                                                    kidsDeviceRows = api.parentKidsDevices(selectedKidsParentId)
+                                                    auditRows = api.parentAccessAudit()
+                                                    message = "Kids device access set to $state for this Parent link."
+                                                }.onFailure { message = it.message ?: "Device access update failed" }
+                                                busy = false
+                                            }
+                                        }) { Text(state) }
+                                    }
+                                    TextButton(enabled = !busy, onClick = { confirmRemoveKids = "$selectedKidsParentId|$kidsId" }) { Text("Remove") }
+                                }
+                                available.forEach { feature ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(feature.replace('_',' '), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                        Checkbox(checked = selectedDeviceFeatures.contains(feature), enabled = !busy, onCheckedChange = { on ->
+                                            if (on && !selectedDeviceFeatures.contains(feature)) selectedDeviceFeatures.add(feature)
+                                            if (!on) selectedDeviceFeatures.remove(feature)
+                                        })
+                                    }
+                                }
+                                Button(enabled = !busy, onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        runCatching {
+                                            api.updateKidsDeviceAccess(selectedKidsParentId,kidsId,device.optString("deviceStatus","ACTIVE"),JSONArray(selectedDeviceFeatures.toList()))
+                                            kidsDeviceRows = api.parentKidsDevices(selectedKidsParentId)
+                                            message = "Kids device feature settings saved."
+                                        }.onFailure { message = it.message ?: "Device feature settings failed" }
+                                        busy = false
+                                    }
+                                }) { Text("Save Device Features") }
+                            } }
+                        }
+                    }
+                    item { if (confirmRemoveKids.isNotBlank()) {
+                        val parts = confirmRemoveKids.split("|")
+                        AlertDialog(onDismissRequest = { confirmRemoveKids = "" },
+                            title = { Text("Remove Kids device link?") },
+                            text = { Text("This revokes only this Parent–Kids link and its Permit. Other Parent links for this Kids device are not changed.") },
+                            confirmButton = { TextButton(onClick = {
+                                confirmRemoveKids = ""
+                                scope.launch {
+                                    busy = true
+                                    runCatching {
+                                        api.updateKidsDeviceAccess(parts[0],parts[1],"REMOVED",JSONArray())
+                                        kidsDeviceRows = api.parentKidsDevices(parts[0])
+                                        auditRows = api.parentAccessAudit()
+                                        message = "This Parent–Kids link was removed."
+                                    }.onFailure { message = it.message ?: "Device removal failed" }
+                                    busy = false
+                                }
+                            }) { Text("Confirm Remove") } },
+                            dismissButton = { TextButton(onClick = { confirmRemoveKids = "" }) { Text("Cancel") } })
+                    } }
                     item { if (confirmDeleteParent.startsWith("BLOCK:")) {
                         val target = confirmDeleteParent.removePrefix("BLOCK:")
                         AlertDialog(onDismissRequest = { confirmDeleteParent = "" },
