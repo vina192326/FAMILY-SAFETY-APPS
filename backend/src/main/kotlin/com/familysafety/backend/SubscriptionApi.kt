@@ -449,6 +449,8 @@ fun Route.subscriptionAndLifetimeRoutes() {
             if (!parentFeatureAllowed(parentId, "PLANS_PAYMENTS")) return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
+            if (!parentKidsDeviceAllowed(parentId, kidsId))
+                return@get call.familyFail("DEVICE_ACCESS_DISABLED", HttpStatusCode.Forbidden)
             val rows = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT p.id,p.public_code,s.name,p.starts_at,p.expires_at,p.is_lifetime,
                     p.revoked_at FROM device_bindings b JOIN permits p ON p.id=b.permit_id
