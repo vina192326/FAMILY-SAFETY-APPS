@@ -33,12 +33,12 @@ class OwnerDashboardActivity : ComponentActivity() {
                 qrDataUri = "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
             }.onFailure { android.widget.Toast.makeText(this, it.message ?: "QR image could not be loaded", android.widget.Toast.LENGTH_LONG).show() }
         }
-        setContent { OwnerDashboard(api, qrDataUri, { qrPicker.launch("image/*") }, { qrDataUri = "" }) }
+        setContent { OwnerDashboard(api, qrDataUri, { qrPicker.launch("image/*") }, { qrDataUri = it }) }
     }
 }
 
 @Composable
-private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Unit, onClearQr: () -> Unit) {
+private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Unit, onQrDataChange: (String) -> Unit) {
     var loggedIn by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var userId by remember { mutableStateOf("") }
@@ -74,6 +74,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                 paymentMethod = settings.optString("methodType", "UPI")
                 paymentLabel = settings.optString("displayName", "Payment")
                 paymentActive = settings.optBoolean("active")
+                onQrDataChange(settings.optString("qrDataUri"))
                 val details = settings.optJSONObject("details") ?: org.json.JSONObject()
                 upiId = details.optString("upiId")
                 bankName = details.optString("bankName")
@@ -155,7 +156,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                     if (paymentMethod == "QR_CODE") {
                         item { Button(onClick = onPickQr) { Text("Upload payment QR code") } }
                         item { Text(if (qrDataUri.isNotBlank()) "QR image selected." else "Choose a PNG, JPEG or WebP QR image.", style = MaterialTheme.typography.bodySmall) }
-                        item { if (qrDataUri.isNotBlank()) OutlinedButton(onClick = onClearQr) { Text("Clear selected QR") } }
+                        item { if (qrDataUri.isNotBlank()) OutlinedButton(onClick = { onQrDataChange("") }) { Text("Clear selected QR") } }
                     }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Checkbox(checked = paymentActive, onCheckedChange = { paymentActive = it })
