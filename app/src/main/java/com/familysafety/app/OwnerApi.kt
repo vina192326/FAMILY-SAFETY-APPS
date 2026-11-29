@@ -55,6 +55,18 @@ class OwnerApi(context: Context) {
                 .put("durationValue", value).put("durationUnit", unit).put("active", active)))
     suspend fun lifetimeRequests(): JSONArray = JSONArray(request("/v1/private/lifetime-requests"))
     suspend fun freeAccessGrants(): JSONArray = JSONArray(request("/v1/private/free-access-grants"))
+    suspend fun parentAccessAccounts(): JSONArray = JSONArray(request("/v1/private/parent-access"))
+    suspend fun updateParentAccess(parentDeviceId: String, accountStatus: String, enabledFeatures: JSONArray,
+                                   note: String = "", confirmed: Boolean = false): JSONObject =
+        JSONObject(request("/v1/private/parent-access/$parentDeviceId", "PUT",
+            JSONObject().put("accountStatus", accountStatus).put("enabledFeatures", enabledFeatures)
+                .put("note", note).put("confirmed", confirmed)))
+    suspend fun deleteParentAccess(parentDeviceId: String): JSONObject =
+        JSONObject(request("/v1/private/parent-access/$parentDeviceId?confirm=true", "DELETE"))
+    suspend fun parentAccessAudit(parentDeviceId: String? = null): JSONArray {
+        val suffix = parentDeviceId?.let { "?parentDeviceId=$it" }.orEmpty()
+        return JSONArray(request("/v1/private/parent-access/audit$suffix"))
+    }
     suspend fun grantFreeAccess(parentDeviceId: String, kidsDeviceId: String, durationValue: Int, durationUnit: String): JSONObject =
         JSONObject(request("/v1/private/free-access-grants", "POST",
             JSONObject().put("parentDeviceId",parentDeviceId).put("kidsDeviceId",kidsDeviceId)
