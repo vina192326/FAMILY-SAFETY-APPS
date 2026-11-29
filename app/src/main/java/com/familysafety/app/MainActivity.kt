@@ -101,7 +101,13 @@ private fun FamilyParentApp(api: ParentApi) {
             } finally { busy = false }
         }
     }
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        while (true) {
+            delay(60_000)
+            runCatching { api.heartbeat() }
+        }
+    }
     LaunchedEffect(tab) {
         if (tab == Tab.Alerts) {
             refresh()
