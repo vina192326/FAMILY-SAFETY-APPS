@@ -55,8 +55,7 @@ jobs:
             sleep 2
           done
           curl --fail http://127.0.0.1:8080/health
-          docker exec "$POSTGRES_CONTAINER_ID" true 2>/dev/null || true
-          PGPASSWORD="$DATABASE_PASSWORD" psql "$DATABASE_URL" -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank;"
+          PGPASSWORD="$DATABASE_PASSWORD" psql -h 127.0.0.1 -U "$DATABASE_USER" -d familysafety -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank;"
         env:
           DATABASE_URL: jdbc:postgresql://localhost:5432/familysafety
           DATABASE_USER: familysafety
