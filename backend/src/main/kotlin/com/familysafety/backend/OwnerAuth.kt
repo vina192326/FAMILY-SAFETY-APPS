@@ -256,8 +256,13 @@ fun Route.ownerAuthenticationRoutes() {
 /** Parent-only support contact. The public endpoint never exposes the Owner-managed number. */
 fun Route.publicSupportRoutes() {
     get("/v1/support/contact") {
-        if (call.deviceId("PARENT") == null) {
+        val parentId = call.deviceId("PARENT")
+        if (parentId == null) {
             call.respond(HttpStatusCode.Unauthorized, OwnerError("Parent device authentication required."))
+            return@get
+        }
+        if (!parentFeatureAllowed(parentId, "SUPPORT")) {
+            call.respond(HttpStatusCode.Forbidden, OwnerError("Feature disabled by Owner."))
             return@get
         }
         val value = ownerDb.connection.use { connection ->
