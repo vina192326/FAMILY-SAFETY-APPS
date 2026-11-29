@@ -285,7 +285,7 @@ private fun permissionGranted(context: Context, key: String): Boolean = when (ke
     else -> false
 }
 
-private fun permissionSnapshot(context: Context): JSONArray {
+internal fun permissionSnapshot(context: Context): JSONArray {
     val array = JSONArray()
     kidsPermissionSteps.forEach { step ->
         val granted = permissionGranted(context, step.key)
