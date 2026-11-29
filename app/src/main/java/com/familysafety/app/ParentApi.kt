@@ -106,6 +106,12 @@ class ParentApi(private val context: Context) {
     suspend fun accessGrants(kidsDeviceId: String): JSONArray =
         JSONArray(request("/v1/parent/access-grants?kidsDeviceId=$kidsDeviceId"))
 
+    suspend fun safetyEvents(kidsDeviceId: String): JSONArray =
+        JSONArray(request("/v1/parent/safety-events?kidsDeviceId=$kidsDeviceId"))
+
+    suspend fun acknowledgeSafetyEvent(eventId: String): JSONObject =
+        JSONObject(request("/v1/parent/safety-events/$eventId/acknowledge", "POST", JSONObject()))
+
     suspend fun approveAccessGrant(kidsDeviceId: String, capability: String): JSONObject =
         JSONObject(request("/v1/parent/access-grants/$kidsDeviceId/$capability/approve", "POST", JSONObject()))
 
