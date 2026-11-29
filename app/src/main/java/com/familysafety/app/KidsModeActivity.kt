@@ -359,11 +359,19 @@ private fun KidsModeScreen(api: KidsApi) {
                     item { Card { Column(Modifier.padding(16.dp)) { Text("Setup review complete", fontWeight = FontWeight.Bold); Text("You can revisit Android Settings at any time. Only enabled and supported permissions are reported to the linked Parent.") } } }
                 }
                 item {
-                    Button(enabled = ready && !busy && permissionGranted(context, "LOCATION_FOREGROUND"), onClick = {
-                        context.startForegroundService(Intent(context, KidsLocationShareService::class.java))
-                        message = "Live location sharing is ON. A visible Android notification remains while sharing is active."
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Start Live Location Sharing") }
-                    OutlinedButton(enabled = ready, onClick = { context.stopService(Intent(context, KidsLocationShareService::class.java)); message = "Live location sharing stopped." }, modifier = Modifier.fillMaxWidth()) { Text("Stop Live Location Sharing") }
+                    KidsAccessControlPanel(context) { enabled ->
+                        if (!enabled) {
+                            context.stopService(Intent(context, KidsLocationShareService::class.java))
+                            message = "Location sharing stopped. Parent–Kids pairing remains linked."
+                        } else if (!permissionGranted(context, "LOCATION_FOREGROUND")) {
+                            KidsAccessGrantStore.setEnabled(context, "LOCATION", false)
+                            message = "Android location permission is not granted. Sharing remains stopped; grant it on this Kids device first."
+                        } else {
+                            runCatching { context.startForegroundService(Intent(context, KidsLocationShareService::class.java)) }
+                                .onSuccess { message = "Location sharing started with a visible Android notification. Pairing remains linked." }
+                                .onFailure { KidsAccessGrantStore.setEnabled(context, "LOCATION", false); message = "Unable to start location service: ${it.message}" }
+                        }
+                    }
                 }
                 item {
                     Button(enabled = ready && !busy, onClick = {
@@ -394,21 +402,35 @@ class KidsLocationShareService : Service() {
     private lateinit var api: KidsApi
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
+            if (!KidsAccessGrantStore.active(this@KidsLocationShareService, "LOCATION")) {
+                stopSelf()
+                return
+            }
             serviceScope.launch {
                 runCatching {
                     val payload = collectKidsTelemetry(this@KidsLocationShareService)
                     payload.put("latitude", location.latitude)
                     payload.put("longitude", location.longitude)
                     payload.put("accuracyMeters", location.accuracy.toDouble())
+                    if (!KidsAccessGrantStore.active(this@KidsLocationShareService, "DEVICE_STATUS")) {
+                        payload.remove("batteryPercent")
+                        payload.remove("charging")
+                        payload.remove("networkType")
+                    }
+                    if (!KidsAccessGrantStore.active(this@KidsLocationShareService, "APP_USAGE")) {
+                        payload.remove("foregroundAppLabel")
+                    }
                     val captured = Instant.now().toString()
                     api.uploadTelemetry(captured, payload)
-                    api.uploadHistory("LOCATION", captured, JSONObject()
-                        .put("latitude", location.latitude)
-                        .put("longitude", location.longitude)
-                        .put("accuracyMeters", location.accuracy.toDouble())
-                        .put("batteryPercent", payload.opt("batteryPercent"))
-                        .put("networkType", payload.optString("networkType")))
-                    if (payload.has("foregroundAppLabel")) {
+                    if (KidsAccessGrantStore.active(this@KidsLocationShareService, "LOCATION_HISTORY")) {
+                        api.uploadHistory("LOCATION", captured, JSONObject()
+                            .put("latitude", location.latitude)
+                            .put("longitude", location.longitude)
+                            .put("accuracyMeters", location.accuracy.toDouble())
+                            .put("batteryPercent", payload.opt("batteryPercent"))
+                            .put("networkType", payload.optString("networkType")))
+                    }
+                    if (KidsAccessGrantStore.active(this@KidsLocationShareService, "APP_USAGE") && payload.has("foregroundAppLabel")) {
                         api.uploadHistory("APP_USAGE", captured, JSONObject().put("foregroundAppLabel", payload.optString("foregroundAppLabel")))
                     }
                     api.uploadPermissions(permissionSnapshot(this@KidsLocationShareService))
@@ -448,6 +470,10 @@ class KidsLocationShareService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!KidsAccessGrantStore.active(this, "LOCATION")) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             stopSelf()
