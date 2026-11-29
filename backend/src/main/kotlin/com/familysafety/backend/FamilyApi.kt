@@ -340,18 +340,23 @@ fun Route.familyApiRoutes() {
                     val duration = c.prepareStatement("SELECT duration_value,duration_unit FROM subscription_plans WHERE id=? AND active=true").use { p ->
                         p.setObject(1, order[4]); p.executeQuery().use { r -> if (r.next()) r.getInt(1) to r.getString(2) else null }
                     } ?: throw IllegalStateException("PLAN_UNAVAILABLE")
-                    val previousPermitId = c.prepareStatement("""SELECT permit_id FROM device_bindings
-                        WHERE kids_device_id=? AND parent_device_id=? AND revoked_at IS NULL FOR UPDATE""").use { p ->
+                    val previousPermit = c.prepareStatement("""SELECT p.id,p.expires_at,p.is_lifetime
+                        FROM device_bindings b JOIN permits p ON p.id=b.permit_id
+                        WHERE b.kids_device_id=? AND b.parent_device_id=? AND b.revoked_at IS NULL FOR UPDATE""").use { p ->
                         p.setObject(1, order[3]); p.setObject(2, parentId)
-                        p.executeQuery().use { r -> if (r.next()) r.getObject(1, UUID::class.java) else null }
+                        p.executeQuery().use { r -> if (r.next()) Triple(r.getObject(1, UUID::class.java),
+                            r.getObject(2, OffsetDateTime::class.java)?.toInstant(), r.getBoolean(3)) else null }
                     }
+                    if (previousPermit?.third == true) throw IllegalStateException("LIFETIME_PERMIT_NO_RENEWAL")
+                    val previousPermitId = previousPermit?.first
                     val now = Instant.now()
+                    val expiryBase = previousPermit?.second?.takeIf { it.isAfter(now) } ?: now
                     val expiry = when (duration.second) {
-                        "MINUTES" -> now.plusSeconds(duration.first * 60L)
-                        "HOURS" -> now.plusSeconds(duration.first * 3600L)
-                        "DAYS" -> now.plusSeconds(duration.first * 86400L)
-                        "MONTHS" -> now.atZone(ZoneOffset.UTC).plusMonths(duration.first.toLong()).toInstant()
-                        "YEARS" -> now.atZone(ZoneOffset.UTC).plusYears(duration.first.toLong()).toInstant()
+                        "MINUTES" -> expiryBase.plusSeconds(duration.first * 60L)
+                        "HOURS" -> expiryBase.plusSeconds(duration.first * 3600L)
+                        "DAYS" -> expiryBase.plusSeconds(duration.first * 86400L)
+                        "MONTHS" -> expiryBase.atZone(ZoneOffset.UTC).plusMonths(duration.first.toLong()).toInstant()
+                        "YEARS" -> expiryBase.atZone(ZoneOffset.UTC).plusYears(duration.first.toLong()).toInstant()
                         else -> throw IllegalStateException("INVALID_PLAN_DURATION")
                     }
                     c.prepareStatement("UPDATE payment_orders SET status='CAPTURED',gateway_payment_id=?,verified_at=now() WHERE id=?").use { p ->
