@@ -221,7 +221,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         }
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text("Parent Account ID: $parentId", style = MaterialTheme.typography.titleMedium)
+                                Text("Parent: ${account.optString("displayName").ifBlank { parentId }}", style = MaterialTheme.typography.titleMedium)
                                 Text("Device ID: $parentId", style = MaterialTheme.typography.bodySmall)
                                 Text("Last seen: ${account.optString("lastSeenAt", "Unknown")}", style = MaterialTheme.typography.bodySmall)
                                 Text("Plan: ${account.optString("subscriptionPlan", "NONE")} • Payment: ${account.optString("paymentStatus", "UNPAID")}", style = MaterialTheme.typography.bodySmall)
@@ -287,6 +287,12 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Temporary Disable") }
                                 }
                                 Text("Individual feature access", style = MaterialTheme.typography.titleSmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(enabled = !busy, onClick = { selected.clear(); selected.addAll(featureKeys) }) { Text("Allow All Features") }
+                                    TextButton(enabled = !busy, onClick = { selected.clear() }) { Text("Disable All Features") }
+                                }
+                                Text("Active: ${selected.joinToString().ifBlank { "None" }}", style = MaterialTheme.typography.bodySmall)
+                                Text("Disabled: ${featureKeys.filterNot { selected.contains(it) }.joinToString().ifBlank { "None" }}", style = MaterialTheme.typography.bodySmall)
                                 featureKeys.forEach { key ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text(featureLabels[key] ?: key, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
