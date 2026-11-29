@@ -83,10 +83,10 @@ Expiry worker marks grants expired and stops app-level collection where possible
 
 ## Source implementation added (2026-11-29)
 - Android Kids UI persists per-capability duration locally, exposes Stop/Start, shows pending Parent approval, checks location/Usage Access before Start, and calls the server grant endpoints.
-- Backend migration: `V009__kids_access_grants.sql`.
+- Backend migrations: `V009__kids_access_grants.sql` for grants and `V010__kids_access_grant_audit.sql` for an immutable actor/action/state audit trail.
 - Backend routes: `GET /v1/kids/access-grants`, `POST /v1/kids/access-grants/{capability}`, `GET /v1/parent/access-grants`, and `POST /v1/parent/access-grants/{kidsDeviceId}/{capability}/approve`.
 - Telemetry ingestion rejects location, app-usage, or device-status fields unless the corresponding server-side grant is active, unexpired, and approved where required. History ingestion also checks LOCATION_HISTORY, APP_USAGE, or DEVICE_STATUS grant before storing the matching record.
-- Parent Child Profile includes a list of Kids access requests and an approval action for guardian-pending capabilities.
+- Parent Child Profile includes a list of Kids access requests and an approval action for guardian-pending capabilities. Kids and Parent grant changes are written to the audit table.
 - Kids reconnect reports an existing binding even if its subscription Permit has expired/revoked. The binding remains distinct from data authorization; an expired/revoked Permit still blocks data access. Location History can run independently of live Location sharing and uses the same visible foreground service.
 - Backend GitHub Actions build completed successfully for commit `036fd2122785b29c816f26a041c3d67229b272d8`. Android workflow runs have failed without exposing a job result in the latest runs; no APK artifact is verified.
 
