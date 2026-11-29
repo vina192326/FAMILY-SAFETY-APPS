@@ -41,7 +41,7 @@ private val accessCapabilities = setOf(
 )
 private val guardianApprovalCapabilities = setOf("APP_USAGE", "LOCATION_HISTORY")
 
-private fun accessExpiry(code: String, now: Instant): Instant? {
+internal fun accessExpiry(code: String, now: Instant): Instant? {
     val utc = now.atZone(ZoneOffset.UTC)
     return when (code) {
         "1H" -> now.plusSeconds(3600)
