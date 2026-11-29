@@ -218,6 +218,14 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 Text("Parent Account ID: $parentId", style = MaterialTheme.typography.titleMedium)
                                 Text("Device ID: $parentId", style = MaterialTheme.typography.bodySmall)
                                 Text("Last seen: ${account.optString("lastSeenAt", "Unknown")}", style = MaterialTheme.typography.bodySmall)
+                                Text("Plan: ${account.optString("subscriptionPlan", "NONE")} • Payment: ${account.optString("paymentStatus", "UNPAID")}", style = MaterialTheme.typography.bodySmall)
+                                Text("Permit: ${account.optString("permitStatus", "NONE")} • Expiry: ${account.optString("expiryDate", "—")}", style = MaterialTheme.typography.bodySmall)
+                                val linkedKids = account.optJSONArray("connectedKidsDevices") ?: JSONArray()
+                                Text("Connected Kids devices: ${linkedKids.length()}", style = MaterialTheme.typography.labelMedium)
+                                for (kidIndex in 0 until linkedKids.length()) {
+                                    val kid = linkedKids.optJSONObject(kidIndex) ?: org.json.JSONObject()
+                                    Text("Kids: ${kid.optString("kidsDeviceId")} • ${kid.optString("permitStatus")} • ${kid.optString("planName")} • ${kid.optString("expiresAt")}", style = MaterialTheme.typography.bodySmall)
+                                }
                                 Text("Account status: $selectedStatus", style = MaterialTheme.typography.labelLarge)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     listOf("ACTIVE","SUSPENDED","BLOCKED").forEach { status ->
