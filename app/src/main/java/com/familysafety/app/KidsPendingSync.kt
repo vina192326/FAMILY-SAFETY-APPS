@@ -145,6 +145,7 @@ internal class KidsPendingSyncWorker(context: Context, params: WorkerParameters)
         val context = applicationContext
         val api = KidsApi(context)
         runCatching { api.reconnect() }
+        runCatching { KidsAccessGrantStore.applyServerSnapshot(context, api.accessGrants()) }
         api.flushPendingSync()
         val snapshot = permissionSnapshot(context)
         runCatching { api.uploadPermissions(snapshot) }
