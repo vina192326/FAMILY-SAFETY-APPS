@@ -151,11 +151,13 @@ internal object KidsAccessGrantStore {
     }
 
     fun applyServerSnapshot(context: Context, rows: JSONArray) {
+        val seen = mutableSetOf<String>()
         for (i in 0 until rows.length()) {
             val row = rows.optJSONObject(i) ?: continue
             val capability = row.optString("capability")
             val code = row.optString("durationCode")
             if (capability.isBlank() || durations.none { it.code == code }) continue
+            seen.add(capability)
             setDuration(context, capability, code)
             setServerExpiry(context, capability, row.optString("expiresAt").takeUnless { it == "null" || it.isBlank() })
             val serverState = row.optString("state")
@@ -168,6 +170,13 @@ internal object KidsAccessGrantStore {
                 }
             }
         }
+        listOf("LOCATION", "APP_USAGE", "DEVICE_STATUS", "LOCATION_HISTORY", "SAFETY_NOTIFICATIONS")
+            .filterNot { it in seen }
+            .forEach { missing ->
+                setEnabled(context, missing, false)
+                setPending(context, missing, false)
+                prefs(context).edit().putString("${missing}_state", "STOPPED").apply()
+            }
     }
 }
 
