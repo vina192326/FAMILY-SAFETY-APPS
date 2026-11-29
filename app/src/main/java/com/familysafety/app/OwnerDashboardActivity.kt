@@ -134,7 +134,10 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                         val saved = (0 until plans.length()).mapNotNull { plans.optJSONObject(it) }
                                             .firstOrNull { it.optString("id") == id }
                                         if (id != null && (saved == null || saved.optString("name") != name.trim() ||
-                                            saved.optLong("amountPaise") != price || saved.optBoolean("active") != planActive))
+                                            saved.optLong("amountPaise") != price ||
+                                            saved.optInt("durationValue") != durationValue.toInt() ||
+                                            saved.optString("durationUnit") != durationUnit ||
+                                            saved.optBoolean("active") != planActive))
                                             throw IllegalStateException("Plan save could not be verified from the server.")
                                         name = ""; amount = ""; durationValue = "1"; durationUnit = "HOURS"
                                         editingPlanId = null; planActive = true
