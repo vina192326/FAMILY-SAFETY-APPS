@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS lifetime_access_requests (
     requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     reviewed_at TIMESTAMPTZ,
     reviewed_by VARCHAR(80),
-    permit_id UUID UNIQUE REFERENCES permits(id),
+    permit_id UUID UNIQUE REFERENCES permits(id)
 );
 
 CREATE TABLE IF NOT EXISTS permit_renewal_history (
