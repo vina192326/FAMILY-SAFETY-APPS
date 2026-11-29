@@ -87,15 +87,25 @@ internal object KidsAccessGrantStore {
     }
 
     fun statusLabel(context: Context, capability: String): String {
-        val state = prefs(context).getString("${capability}_state", "STOPPED") ?: "STOPPED"
-        return when (state) {
-            "ACTIVE" -> "ON"
+        val p = prefs(context)
+        val state = p.getString("${capability}_state", "STOPPED") ?: "STOPPED"
+        val expiry = p.getLong("${capability}_expires_at", 0L)
+        return when {
+            state == "ACTIVE" && expiry > 0L && expiry - System.currentTimeMillis() <= 24L * 60 * 60 * 1000 -> "EXPIRING SOON"
+            state == "ACTIVE" -> "ON"
+            state == "PENDING_GUARDIAN" -> "WAITING FOR PARENT APPROVAL"
+            state == "EXPIRED" -> "EXPIRED"
+            state == "REVOKED" -> "REVOKED"
+            else -> "STOPPED"
+        }
+    }
+
+
             "PENDING_GUARDIAN" -> "WAITING FOR PARENT APPROVAL"
             "EXPIRED" -> "EXPIRED"
             "REVOKED" -> "REVOKED"
             else -> "STOPPED"
         }
-    }
 
     fun durationLabel(context: Context, capability: String): String = duration(context, capability).label
 
@@ -140,7 +150,10 @@ internal object KidsAccessGrantStore {
     fun expiryLabel(context: Context, capability: String): String {
         val expiry = prefs(context).getLong("${capability}_expires_at", 0L)
         return if (expiry == 0L) "No scheduled expiry" else
-            runCatching { Instant.ofEpochMilli(expiry).toString() }.getOrDefault("Expiry unavailable")
+            runCatching {
+                java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a")
+                    .withZone(java.time.ZoneId.systemDefault()).format(Instant.ofEpochMilli(expiry))
+            }.getOrDefault("Expiry unavailable")
     }
 
     fun applyServerSnapshot(context: Context, rows: JSONArray) {
