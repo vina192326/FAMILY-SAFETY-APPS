@@ -25,7 +25,7 @@ private val ownerManagedParentFeatures = setOf(
 @Serializable
 data class OwnerKidsDeviceAccessRequest(
     val deviceStatus: String,
-    val enabledFeatures: List<String> = listOf("LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS"),
+    val enabledFeatures: List<String> = listOf("LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","BACKGROUND_SYNC"),
     val note: String = ""
 )
 
@@ -97,7 +97,8 @@ fun Route.ownerParentAccessRoutes() {
             if (!ownerSessionValid(call)) return@get call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
             val rows = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT d.id,d.last_seen_at,
-                    COALESCE(a.account_status,'ACTIVE'),
+                    CASE WHEN a.account_status='SUSPENDED' AND a.suspended_until IS NOT NULL AND a.suspended_until<=now()
+                         THEN 'ACTIVE' ELSE COALESCE(a.account_status,'ACTIVE') END,
                     COALESCE(a.enabled_features,
                       '["PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC"]'::jsonb)::text,
                     a.note,
