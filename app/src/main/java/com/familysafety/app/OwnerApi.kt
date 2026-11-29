@@ -79,6 +79,11 @@ class OwnerApi(context: Context) {
                 .put("durationValue",durationValue).put("durationUnit",durationUnit)))
     suspend fun revokeFreeAccess(permitId: String): JSONObject =
         JSONObject(request("/v1/private/free-access-grants/$permitId/revoke", "POST", JSONObject()))
+    suspend fun activateFreeAccess(permitId: String): JSONObject =
+        JSONObject(request("/v1/private/free-access-grants/$permitId/activate", "POST", JSONObject()))
+    suspend fun extendFreeAccess(permitId: String, durationValue: Int, durationUnit: String): JSONObject =
+        JSONObject(request("/v1/private/free-access-grants/$permitId/extend", "POST",
+            JSONObject().put("durationValue",durationValue).put("durationUnit",durationUnit)))
     suspend fun approveLifetime(id: String): JSONObject =
         JSONObject(request("/v1/private/lifetime-requests/$id/approve", "POST", JSONObject()))
     suspend fun rejectLifetime(id: String): JSONObject =
