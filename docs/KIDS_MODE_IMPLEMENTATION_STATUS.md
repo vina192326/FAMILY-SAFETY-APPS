@@ -52,7 +52,7 @@ The list is 20 tracked permission states, not 20 permissions that should all be 
 
 ## Not implemented / blocked
 - End-to-end Razorpay checkout, payment verification screen, Permit refresh and reconnection UX.
-- Production HTTPS backend and PostgreSQL deployment, production encryption/token secrets, Razorpay credentials and FCM configuration. Flyway V001–V012 are packaged and auto-run at backend startup; PostgreSQL CI verified all 12 migrations. A custom domain is optional: a hosting provider-generated HTTPS hostname can be used.
+- Production HTTPS backend and PostgreSQL deployment, production encryption/token secrets, Razorpay credentials and FCM configuration. Flyway V001–V014 are packaged and auto-run at backend startup; PostgreSQL CI verifies all 14 migrations. A custom domain is optional: a hosting provider-generated HTTPS hostname can be used.
 - FCM push delivery for SOS/Check-In (Parent currently polls every 30 seconds while Alerts is open); no push credentials or deployment config exist.
 - Secure Parent command queue for any future supported in-app controls; arbitrary device touch/click/swipe remains intentionally unsupported.
 - Full location history route visualization and safe places/geofences.
@@ -74,7 +74,8 @@ This app does not implement covert Accessibility clicks/swipes, hidden camera/mi
 ## Additional backend hardening — 2026-11-29
 - Added a Razorpay `payment.captured` webhook endpoint at `POST /v1/webhooks/razorpay`. It verifies HMAC-SHA256 against the exact raw body, requires a webhook event ID, checks captured payment/order/amount/currency, and creates the Permit plus device binding in one database transaction.
 - Added Flyway V013 webhook event ledger. Event IDs are claimed atomically with a unique constraint so webhook retries cannot issue duplicate Permits. A webhook arriving after the same payment was already confirmed by the authenticated verification endpoint is recorded as already verified.
-- Added unit tests for valid, wrong-secret, modified-body and malformed Razorpay signatures. These tests still require a successful Backend build run before being marked passed.
+- Added unit tests for valid, wrong-secret, modified-body and malformed Razorpay signatures.
 - Hardened safety event creation and Parent event access to require an active, non-revoked, unexpired Permit.
 - Hardened history listing so records past their server-authoritative `deleteAt` deadline are not returned even if the scheduled purge has not yet run.
+- Added Flyway V014 and backend validation for 24/48/72/168-hour (1/2/3/7-day) offline retention choices; default remains 7 days.
 - Live Razorpay activation remains blocked until the webhook URL is registered in Razorpay and `RAZORPAY_WEBHOOK_SECRET` is configured in the deployment secret manager. No credentials belong in GitHub source or chat.
