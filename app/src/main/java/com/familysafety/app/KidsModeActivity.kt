@@ -361,6 +361,13 @@ internal fun collectKidsTelemetry(context: Context, backgroundWorker: Boolean = 
             val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
             if (power.isInteractive) "interactive" else "screen_off"
         }.getOrDefault("unknown"))
+        payload.put("availableStorageBytes", runCatching {
+            android.os.StatFs(context.filesDir.absolutePath).availableBytes
+        }.getOrDefault(0L))
+        payload.put("batteryTemperatureC", runCatching {
+            val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            (intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1) / 10.0
+        }.getOrDefault(-1.0))
         payload.put("networkValidated", runCatching {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
