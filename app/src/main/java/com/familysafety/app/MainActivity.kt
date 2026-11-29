@@ -544,12 +544,20 @@ Use the linked-device data reported by the Kids app. Permissions are requested o
                 item { Button(onClick = { scope.launch { runCatching { permitRows = api.permitStatus(selectedDevice); renewalRows = api.permitRenewalHistory() }.onFailure { message = it.message ?: "Permit status unavailable" } } }) { Text("Refresh Permit status") } }
                 items((0 until permitRows.length()).toList()) { index ->
                     val permit = permitRows.optJSONObject(index) ?: JSONObject()
-                    StatusCard(if (permit.optBoolean("isLifetime")) "LIFETIME ACCESS" else "Subscription Permit",
+                    val lifetime = permit.optBoolean("isLifetime")
+                    val remaining = permit.optLong("remainingSeconds", -1L)
+                    val remainingLabel = when {
+                        lifetime -> "NEVER EXPIRES"
+                        remaining < 0 -> "Not available"
+                        else -> "${remaining / 86400} days ${(remaining % 86400) / 3600} hours ${(remaining % 3600) / 60} minutes"
+                    }
+                    StatusCard(if (lifetime) "LIFETIME ACCESS" else "Subscription Permit",
                         """Plan: ${permit.optString("plan")}
 Status: ${permit.optString("permitStatus")}
 Permit: ${permit.optString("permitCode")}
 Activated: ${permit.optString("activatedAt")}
 Expiry: ${permit.optString("expiryLabel")}
+Remaining: $remainingLabel
 Renewal: ${permit.optString("renewalLabel")}""")
                 }
                 if (renewalRows.length() > 0) item { Text("Renewal history", fontWeight = FontWeight.Bold, color = Ink) }
