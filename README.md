@@ -31,7 +31,7 @@ See [Parent Mode implementation status](docs/PARENT_MODE_IMPLEMENTATION_STATUS.m
 - CSV export and local cache expiry. (PDF save and system Share Sheet are now implemented.)
 - Persisted settings for guardian roles, timezone, routines, notifications, language/theme, permissions, updates, support, export, deletion and AI opt-out.
 - Kids-side native permission rationale/request flows and consented telemetry upload. Parent permission status only displays snapshots submitted by Kids.
-- Remaining backend APIs, database migrations V006–V008 (retention, permission status, live telemetry), push registration/event ingestion, automated tests and end-to-end integration. Apply V006–V008 before deploying the latest APIs.
+- Remaining backend APIs, push registration/event ingestion, automated tests and end-to-end integration. Flyway migrations V001–V012 are applied automatically at backend startup and checked in PostgreSQL CI.
 
 ## Build and release status
 
