@@ -142,6 +142,8 @@ fun Route.familyApiRoutes() {
 
         get("/parent/permissions") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "DEVICE_STATUS"))
+                return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
             val allowed = familyDb.connection.use { c ->
