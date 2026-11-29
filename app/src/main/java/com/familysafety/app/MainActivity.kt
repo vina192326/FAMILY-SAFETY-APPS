@@ -79,6 +79,7 @@ private fun FamilyParentApp(api: ParentApi) {
             error = null
             try {
                 deviceId = api.bootstrap()
+                runCatching { api.heartbeat() }
                 devices = api.devices()
                 val mergedSafetyEvents = JSONArray()
                 for (i in 0 until devices.length()) {
