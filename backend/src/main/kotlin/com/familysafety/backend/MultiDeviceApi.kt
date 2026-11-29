@@ -30,7 +30,7 @@ fun Route.multiDeviceRoutes() {
             val links = familyDb.connection.use { c ->
                 c.prepareStatement(
                     """SELECT k.id,
-                       CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL OR p.expires_at<=now() THEN 'INACTIVE' ELSE 'ACTIVE' END,
+                       CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL OR (NOT p.is_lifetime AND p.expires_at<=now()) THEN 'INACTIVE' ELSE 'ACTIVE' END,
                        (k.last_seen_at > now()-interval '20 minutes'), k.last_seen_at, b.bound_at, p.expires_at
                        FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                        JOIN app_devices k ON k.id=b.kids_device_id
@@ -56,7 +56,7 @@ fun Route.multiDeviceRoutes() {
             val links = familyDb.connection.use { c ->
                 c.prepareStatement(
                     """SELECT pdev.id,
-                       CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL OR p.expires_at<=now() THEN 'INACTIVE' ELSE 'ACTIVE' END,
+                       CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL OR (NOT p.is_lifetime AND p.expires_at<=now()) THEN 'INACTIVE' ELSE 'ACTIVE' END,
                        (pdev.last_seen_at > now()-interval '20 minutes'), pdev.last_seen_at, b.bound_at, p.expires_at
                        FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                        JOIN app_devices pdev ON pdev.id=b.parent_device_id
