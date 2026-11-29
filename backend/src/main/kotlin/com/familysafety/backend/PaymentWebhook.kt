@@ -142,12 +142,13 @@ fun Route.razorpayWebhookRoutes() {
                         } ?: throw IllegalStateException("PLAN_UNAVAILABLE")
 
                         val alreadyBound = c.prepareStatement(
-                            "SELECT 1 FROM device_bindings WHERE kids_device_id=? AND revoked_at IS NULL"
+                            """SELECT 1 FROM device_bindings
+                               WHERE kids_device_id=? AND parent_device_id=? AND revoked_at IS NULL"""
                         ).use { p ->
-                            p.setObject(1, order[2])
+                            p.setObject(1, order[2]); p.setObject(2, order[1])
                             p.executeQuery().use { it.next() }
                         }
-                        if (alreadyBound) throw IllegalStateException("KIDS_DEVICE_ALREADY_BOUND")
+                        if (alreadyBound) throw IllegalStateException("PARENT_ALREADY_LINKED_TO_KIDS")
 
                         val now = Instant.now()
                         val expiry = when (duration.second) {
