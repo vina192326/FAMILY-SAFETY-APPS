@@ -98,15 +98,15 @@ fun Route.liveTelemetryRoutes() {
                         var count = 0
                         parentIds.forEach { parentId ->
                             val filtered = payload.filter { (field, _) ->
-                                val feature = when (field) {
-                                    "latitude", "longitude", "accuracyMeters", "locationPermission" -> "LIVE_LOCATION"
-                                    "foregroundAppLabel", "usageAccessPermission" -> "APP_USAGE"
-                                    else -> "DEVICE_STATUS"
+                                val features = when (field) {
+                                    "latitude", "longitude", "accuracyMeters", "locationPermission" -> listOf("LIVE_LOCATION")
+                                    "foregroundAppLabel", "usageAccessPermission" -> listOf("APP_USAGE","DEVICE_ACTIVITY_HISTORY")
+                                    else -> listOf("DEVICE_STATUS","DEVICE_REPORTS")
                                 }
                                 parentFeatureAllowed(parentId, "BACKGROUND_SYNC") &&
                                     parentKidsDeviceAllowed(parentId, kidsId, "BACKGROUND_SYNC") &&
-                                    parentFeatureAllowed(parentId, feature) &&
-                                    parentKidsDeviceAllowed(parentId, kidsId, feature)
+                                    features.all { parentFeatureAllowed(parentId, it) &&
+                                        parentKidsDeviceAllowed(parentId, kidsId, it) }
                             }
                             if (filtered.isNotEmpty()) {
                                 val parentPayload = JsonObject(filtered).toString()
@@ -156,12 +156,12 @@ fun Route.liveTelemetryRoutes() {
             val source = runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull()
                 ?: return@get call.familyFail("TELEMETRY_DECRYPT_FAILED", HttpStatusCode.InternalServerError)
             val filtered = source.filter { (field, _) ->
-                val feature = when (field) {
-                    "latitude", "longitude", "accuracyMeters", "locationPermission" -> "LIVE_LOCATION"
-                    "foregroundAppLabel", "usageAccessPermission" -> "APP_USAGE"
-                    else -> "DEVICE_STATUS"
+                val features = when (field) {
+                    "latitude", "longitude", "accuracyMeters", "locationPermission" -> listOf("LIVE_LOCATION")
+                    "foregroundAppLabel", "usageAccessPermission" -> listOf("APP_USAGE","DEVICE_ACTIVITY_HISTORY")
+                    else -> listOf("DEVICE_STATUS","DEVICE_REPORTS")
                 }
-                parentFeatureAllowed(parentId, feature) && parentKidsDeviceAllowed(parentId, kidsId, feature)
+                features.all { parentFeatureAllowed(parentId, it) && parentKidsDeviceAllowed(parentId, kidsId, it) }
             }
             call.respond(mapOf("kidsDeviceId" to kidsId.toString(),"capturedAt" to row.first,"payloadJson" to JsonObject(filtered).toString()))
         }
