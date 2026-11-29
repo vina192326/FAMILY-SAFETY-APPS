@@ -245,6 +245,7 @@ private fun FamilyParentApp(api: ParentApi) {
                 }
                 when {
                     page != "Dashboard" -> DetailPage(page, onBack = { page = "Dashboard" }, api = api, selectedDevice = selectedDevice,
+                        onSelectedDevice = { selectedDevice = it },
                         pdfPreference = pdfPreference, onPdfPreference = { pdfPreference = it })
                     tab == Tab.Home -> HomePage(info, devices, busy, onAction = { action ->
                         when(action) {
@@ -498,7 +499,7 @@ private fun SettingsPage(search: String, onSearch: (String) -> Unit, pdf: Boolea
 }
 
 @Composable
-private fun DetailPage(page: String, onBack: () -> Unit, api: ParentApi, selectedDevice: String, pdfPreference: Boolean, onPdfPreference: (Boolean) -> Unit) {
+private fun DetailPage(page: String, onBack: () -> Unit, api: ParentApi, selectedDevice: String, onSelectedDevice: (String) -> Unit, pdfPreference: Boolean, onPdfPreference: (Boolean) -> Unit) {
     var activePage by remember(page) { mutableStateOf(page) }
     var otp by remember { mutableStateOf("") }
     var pairingSessionId by remember { mutableStateOf("") }
@@ -604,7 +605,7 @@ Renewal: ${permit.optString("renewalLabel")}""")
             "Pair Device" -> {
                 item { Text("Enter the 6-digit OTP shown in the Kids app. Plans are shown only after server verification.", color = Muted) }
                 item { OutlinedTextField(otp, { otp = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(), label = { Text("Kids OTP") }, singleLine = true) }
-                item { Button(onClick = { scope.launch { loading = true; runCatching { val result = api.validatePairingOtp(otp); pairingSessionId = result.getString("pairingSessionId"); planList = api.plans(pairingSessionId); activePage = "Select Plan"; message = "Code verified. Select a plan for this Kids installation." }.onFailure { message = it.message ?: "Pairing verification failed" }; loading = false } }, enabled = otp.length == 6 && !loading) { Text(if (loading) "Verifying…" else "Verify OTP") } }
+                item { Button(onClick = { scope.launch { loading = true; runCatching { val result = api.validatePairingOtp(otp); pairingSessionId = result.getString("pairingSessionId"); onSelectedDevice(result.getString("kidsDeviceId")); planList = api.plans(pairingSessionId); activePage = "Select Plan"; message = "Code verified. Select a plan for this Kids installation." }.onFailure { message = it.message ?: "Pairing verification failed" }; loading = false } }, enabled = otp.length == 6 && !loading) { Text(if (loading) "Verifying…" else "Verify OTP") } }
             }
             "Select Plan" -> {
                 item { Text("Choose one plan for this Kids installation. The server controls price, duration and eligibility.", color = Muted) }
