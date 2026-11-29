@@ -72,16 +72,41 @@ fun Route.ownerParentAccessRoutes() {
                     COALESCE(a.account_status,'ACTIVE'),
                     COALESCE(a.enabled_features,
                       '["PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT"]'::jsonb)::text,
-                    a.note
+                    a.note,
+                    COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                        'kidsDeviceId',b.kids_device_id,'permitStatus',
+                        CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL THEN 'REVOKED'
+                             WHEN NOT p.is_lifetime AND p.expires_at<=now() THEN 'EXPIRED' ELSE 'ACTIVE' END,
+                        'planName',sp.name,'expiresAt',CASE WHEN p.is_lifetime THEN 'NEVER' ELSE p.expires_at::text END
+                    ) ORDER BY b.bound_at DESC)
+                    FROM device_bindings b JOIN permits p ON p.id=b.permit_id
+                    JOIN subscription_plans sp ON sp.id=p.plan_id
+                    WHERE b.parent_device_id=d.id),'[]'::jsonb)::text,
+                    COALESCE((SELECT sp.name FROM permits p JOIN subscription_plans sp ON sp.id=p.plan_id
+                        WHERE p.parent_device_id=d.id ORDER BY p.created_at DESC LIMIT 1),'NONE'),
+                    COALESCE((SELECT CASE WHEN p.issued_by_owner THEN 'FREE' ELSE po.status END
+                        FROM permits p LEFT JOIN payment_orders po ON po.id=p.payment_order_id
+                        WHERE p.parent_device_id=d.id ORDER BY p.created_at DESC LIMIT 1),'UNPAID'),
+                    COALESCE((SELECT CASE WHEN p.revoked_at IS NOT NULL THEN 'REVOKED'
+                        WHEN p.is_lifetime THEN 'LIFETIME'
+                        WHEN p.expires_at<=now() THEN 'EXPIRED' ELSE 'ACTIVE' END
+                        FROM permits p WHERE p.parent_device_id=d.id ORDER BY p.created_at DESC LIMIT 1),'NONE'),
+                    (SELECT CASE WHEN p.is_lifetime THEN NULL ELSE p.expires_at::text END
+                        FROM permits p WHERE p.parent_device_id=d.id ORDER BY p.created_at DESC LIMIT 1)
                     FROM app_devices d LEFT JOIN parent_access_controls a ON a.parent_device_id=d.id
-                    WHERE d.role='PARENT' ORDER BY d.last_seen_at DESC LIMIT 500""").use { p ->
+                    WHERE d.role='PARENT' ORDER BY d.last_seen_at DESC NULLS LAST LIMIT 500""").use { p ->
                     p.executeQuery().use { r -> buildList {
                         while (r.next()) add(mapOf(
                             "parentDeviceId" to r.getObject(1).toString(),
-                            "lastSeenAt" to r.getObject(2).toString(),
+                            "lastSeenAt" to r.getObject(2)?.toString(),
                             "accountStatus" to r.getString(3),
                             "enabledFeatures" to Json.decodeFromString<List<String>>(r.getString(4)),
-                            "note" to (r.getString(5) ?: "")
+                            "note" to (r.getString(5) ?: ""),
+                            "connectedKidsDevices" to Json.parseToJsonElement(r.getString(6)),
+                            "subscriptionPlan" to r.getString(7),
+                            "paymentStatus" to r.getString(8),
+                            "permitStatus" to r.getString(9),
+                            "expiryDate" to r.getString(10)
                         ))
                     } }
                 }
