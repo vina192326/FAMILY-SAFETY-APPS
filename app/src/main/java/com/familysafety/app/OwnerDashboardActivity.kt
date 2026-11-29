@@ -267,6 +267,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                             busy = false
                                         }
                                     }) { Text("Restore / Unblock") }
+                                }
                                 OutlinedTextField(temporaryDisableHours, { temporaryDisableHours = it.filter(Char::isDigit).take(4) },
                                     modifier = Modifier.fillMaxWidth(), label = { Text("Temporary disable duration (hours)") }, singleLine = true)
                                 OutlinedButton(enabled = !busy && (temporaryDisableHours.toIntOrNull() ?: 0) in 1..8760,
@@ -285,7 +286,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                             busy = false
                                         }
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Temporary Disable") }
-                                }
                                 Text("Individual feature access", style = MaterialTheme.typography.titleSmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(enabled = !busy, onClick = { selected.clear(); selected.addAll(featureKeys) }) { Text("Allow All Features") }
