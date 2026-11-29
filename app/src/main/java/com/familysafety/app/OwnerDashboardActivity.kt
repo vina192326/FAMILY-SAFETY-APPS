@@ -497,6 +497,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             runCatching {
                                 val grant = api.grantFreeAccess(freeParentId,freeKidsId,freeDurationValue.toInt(),freeDurationUnit)
                                 freeGrants = api.freeAccessGrants()
+                                auditRows = api.parentAccessAudit()
                                 message = "Free access approved. Expires: " + grant.optString("expiresAt")
                                 freeParentId = ""; freeKidsId = ""; freeDurationValue = "1"; freeDurationUnit = "HOURS"
                             }.onFailure { message = it.message ?: "Free access could not be approved" }
@@ -534,6 +535,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                             runCatching {
                                                 api.activateFreeAccess(grant.optString("permitId"))
                                                 freeGrants = api.freeAccessGrants()
+                                                auditRows = api.parentAccessAudit()
                                                 message = "Free access activated again."
                                             }.onFailure { message = it.message ?: "Permit cannot be reactivated" }
                                             busy = false
