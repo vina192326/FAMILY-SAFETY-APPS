@@ -21,6 +21,7 @@ class OwnerDashboardActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OwnerDashboard(api: OwnerApi) {
     var loggedIn by remember { mutableStateOf(false) }
