@@ -267,6 +267,8 @@ internal class KidsApi(private val context: Context) {
     }
     suspend fun accessGrants(): JSONArray = JSONArray(request("/v1/kids/access-grants"))
 
+    suspend fun safetyEvents(): JSONArray = JSONArray(request("/v1/kids/safety-events"))
+
     suspend fun sendSafetyEvent(eventType: String, message: String, location: JSONObject?): JSONObject {
         val body = JSONObject().put("eventType", eventType).put("message", message)
         if (location != null && location.has("latitude") && location.has("longitude")) {
