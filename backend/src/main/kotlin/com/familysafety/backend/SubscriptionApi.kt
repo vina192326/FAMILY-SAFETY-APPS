@@ -293,6 +293,13 @@ fun Route.subscriptionAndLifetimeRoutes() {
                         SET permit_id=EXCLUDED.permit_id,bound_at=now(),revoked_at=NULL""").use { p ->
                         p.setObject(1,kidsId); p.setObject(2,parentId); p.setObject(3,permitId); p.executeUpdate()
                     }
+                    c.prepareStatement("""INSERT INTO owner_access_audit(action,target_type,parent_device_id,kids_device_id,details)
+                        VALUES('FREE_ACCESS_GRANTED','PERMIT',?,?,?::jsonb)""").use { p ->
+                        p.setObject(1,parentId); p.setObject(2,kidsId)
+                        p.setString(3,Json.encodeToString(mapOf("permitId" to permitId.toString(),
+                            "durationValue" to req.durationValue,"durationUnit" to unit,"expiresAt" to expiry.toString())))
+                        p.executeUpdate()
+                    }
                     c.commit()
                     mapOf("status" to "APPROVED","permitId" to permitId.toString(),
                         "parentDeviceId" to parentId.toString(),"kidsDeviceId" to kidsId.toString(),
@@ -313,8 +320,15 @@ fun Route.subscriptionAndLifetimeRoutes() {
                         WHERE id=? AND issued_by_owner=true AND is_lifetime=false AND revoked_at IS NULL""").use { p ->
                         p.setObject(1,permitId); p.executeUpdate()
                     }
-                    if (count > 0) c.prepareStatement("UPDATE device_bindings SET revoked_at=now() WHERE permit_id=? AND revoked_at IS NULL").use { p ->
-                        p.setObject(1,permitId); p.executeUpdate()
+                    if (count > 0) {
+                        c.prepareStatement("UPDATE device_bindings SET revoked_at=now() WHERE permit_id=? AND revoked_at IS NULL").use { p ->
+                            p.setObject(1,permitId); p.executeUpdate()
+                        }
+                        c.prepareStatement("""INSERT INTO owner_access_audit(action,target_type,parent_device_id,kids_device_id,details)
+                            SELECT 'FREE_ACCESS_REVOKED','PERMIT',parent_device_id,kids_device_id,
+                                jsonb_build_object('permitId',id) FROM permits WHERE id=?""").use { p ->
+                            p.setObject(1,permitId); p.executeUpdate()
+                        }
                     }
                     c.commit(); count
                 } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
