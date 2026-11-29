@@ -105,9 +105,9 @@ fun Route.kidsAccessRoutes() {
             val now = Instant.now()
             val guardianRequired = capability in guardianApprovalCapabilities
             val previouslyApproved = if (guardianRequired) familyDb.connection.use { c ->
-                c.prepareStatement("SELECT guardian_approved_at IS NOT NULL AND grant_state='ACTIVE'
+                c.prepareStatement("""SELECT guardian_approved_at IS NOT NULL AND grant_state='ACTIVE'
                     AND (expires_at IS NULL OR expires_at>now())
-                    FROM kids_access_grants WHERE kids_device_id=? AND capability=?").use { p ->
+                    FROM kids_access_grants WHERE kids_device_id=? AND capability=?""").use { p ->
                     p.setObject(1,kidsId); p.setString(2,capability)
                     p.executeQuery().use { r -> r.next() && r.getBoolean(1) }
                 }
