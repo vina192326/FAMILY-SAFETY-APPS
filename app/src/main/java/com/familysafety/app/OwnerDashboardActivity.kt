@@ -240,6 +240,8 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 var editedDisplayName by remember(parentId) { mutableStateOf(account.optString("displayName")) }
                                 var temporaryDisableHours by remember(parentId) { mutableStateOf("24") }
                                 Text("Account status: $selectedStatus", style = MaterialTheme.typography.labelLarge)
+                                if (account.optString("suspendedUntil").isNotBlank())
+                                    Text("Temporary disable until: ${account.optString("suspendedUntil")}", style = MaterialTheme.typography.bodySmall)
                                 OutlinedTextField(editedDisplayName, { editedDisplayName = it.take(100) },
                                     modifier = Modifier.fillMaxWidth(), label = { Text("Edit account display name") }, singleLine = true)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
