@@ -135,7 +135,8 @@ fun Route.kidsAccessRoutes() {
                         ELSE EXCLUDED.grant_state END,
                       granted_at=CASE WHEN EXCLUDED.grant_state='ACTIVE' THEN now() ELSE kids_access_grants.granted_at END,
                       expires_at=EXCLUDED.expires_at,
-                      stopped_at=CASE WHEN EXCLUDED.grant_state='STOPPED' THEN now() ELSE NULL END,
+                      stopped_at=CASE WHEN ?='STOP' THEN now()
+                        WHEN ?='CHANGE_DURATION' THEN kids_access_grants.stopped_at ELSE NULL END,
                       updated_at=now(),version=kids_access_grants.version+1
                 """.trimIndent()).use { p ->
                     p.setObject(1,kidsId); p.setString(2,capability); p.setString(3,req.durationCode)
@@ -144,6 +145,8 @@ fun Route.kidsAccessRoutes() {
                     p.setObject(7,expiry?.let { java.time.OffsetDateTime.ofInstant(it,ZoneOffset.UTC) })
                     p.setObject(8,if (state == "STOPPED" && req.action == "STOP") java.time.OffsetDateTime.ofInstant(now,ZoneOffset.UTC) else null)
                     p.setString(9,req.action)
+                    p.setString(10,req.action)
+                    p.setString(11,req.action)
                     p.executeUpdate()
                 }
             }
