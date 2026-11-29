@@ -80,7 +80,7 @@ An Android runtime permission grant is not a 24-hour service guarantee. The user
 | 46 | Release signing and distribution | NOT STARTED | Secure signing key outside repository, versioning, release build, signature verification and upgrade test. |
 
 
-| 47 | Kids per-capability Access Duration & Approval (1h to Lifetime) | SPEC COMMITTED / IMPLEMENTATION PENDING | Kids Settings UI, guardian approval flow, server UTC expiry, permission re-checks, revocation and offline/reboot tests; see `docs/KIDS_ACCESS_DURATION_APPROVAL.md`. |
+| 47 | Kids per-capability Access Duration, Lifetime change, Stop/Start & persistent pairing | SPEC UPDATED / IMPLEMENTATION PENDING | Child can shorten Lifetime at any time; per-capability Stop blocks collection but never unpairs/expires the device Permit; Start requires fresh child confirmation, guardian approval if required, and valid Android permissions; stopped state survives restart/reboot/offline and never auto-starts on reconnect; device binding reconnects independently without a new OTP while valid. Verify server expiry, audit, offline/reboot and end-to-end tests; see `docs/KIDS_ACCESS_DURATION_APPROVAL.md`. |
 
 ## Important acceptance rules
 - "Permission granted for 24 hours" must never be represented as guaranteed uninterrupted Android access. Display a 24-hour authorization/access lease only as a server-side policy while separately showing live Android permission/service status.
