@@ -95,6 +95,25 @@ Acceptance still required:
 - Production Owner login requires a fresh BCrypt hash in `OWNER_PASSWORD_HASHES`, plus normal database/token secrets.
 - Release signing requires a signing key held outside the repository.
 
+
+## Follow-up audit additions — 2026-11-29
+
+The multi-device source review found a data fan-out defect: live telemetry and Kids-uploaded history previously selected only the first active Parent binding. That meant additional authorized Parent devices could appear linked but would not receive their own independently readable telemetry/history records.
+
+Follow-up code changes:
+- Migration V019 changes the live telemetry primary key to `(kids_device_id, parent_device_id)`.
+- Kids telemetry ingestion now stores a separately encrypted row for every currently active, non-expired Parent Permit. Each Parent read remains scoped to its own active binding.
+- Kids history ingestion now creates a separately encrypted history record for every currently active Parent binding and applies each Parent's own retention preference.
+- Backend CI now verifies 19 successful Flyway migrations and both composite primary keys (device bindings and live telemetry).
+
+This closes the identified server-side multi-parent fan-out gap in source, but database integration tests with actual 1-Kids/2-Parents and 1-Parent/2-Kids fixtures are still required. Android per-device management controls are still not fully surfaced in the existing Kids and Parent screens.
+
+## Current CI snapshot
+- Backend build and Flyway verification for V019: pending on latest commits `4a3da11` and `a9ba2ba`.
+- Earlier backend CI for migration V018 passed on commit `c7dc492`; older failed runs were caused by a stale CI assertion expecting 17 migrations while the database had 18, not by a Kotlin compilation failure.
+- Android debug APK assembly passed in runs `46249923089` and `46249913576`; their Kids Mode emulator smoke-test step remained in progress at the time of this follow-up audit.
+- The Android emulator run does not verify Owner UI because that UI is absent from the APK.
+
 ## Verdict
 
 **NOT COMPLETE.** Kids and Parent no-login entry foundations exist, but the Parent payment/Permit UI path is unfinished; Owner has authentication backend only and no dashboard UI/API; Android emulator acceptance has a failed prior run and pending rerun; production provider and physical-device tests remain outstanding. Do not advertise all three modes as complete until every acceptance item above is verified.
