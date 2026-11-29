@@ -85,15 +85,15 @@ Expiry worker marks grants expired and stops app-level collection where possible
 - Android Kids UI persists per-capability duration locally, exposes Stop/Start, shows pending Parent approval, checks location/Usage Access before Start, and calls the server grant endpoints.
 - Backend migration: `V009__kids_access_grants.sql`.
 - Backend routes: `GET /v1/kids/access-grants`, `POST /v1/kids/access-grants/{capability}`, `GET /v1/parent/access-grants`, and `POST /v1/parent/access-grants/{kidsDeviceId}/{capability}/approve`.
-- Telemetry ingestion rejects location, app-usage, or device-status fields unless the corresponding server-side grant is active, unexpired, and approved where required.
+- Telemetry ingestion rejects location, app-usage, or device-status fields unless the corresponding server-side grant is active, unexpired, and approved where required. History ingestion also checks LOCATION_HISTORY, APP_USAGE, or DEVICE_STATUS grant before storing the matching record.
 - Parent Child Profile includes a list of Kids access requests and an approval action for guardian-pending capabilities.
-- Kids reconnect reports an existing binding even if its subscription Permit has expired/revoked. The binding remains distinct from data authorization; an expired/revoked Permit still blocks data access.
+- Kids reconnect reports an existing binding even if its subscription Permit has expired/revoked. The binding remains distinct from data authorization; an expired/revoked Permit still blocks data access. Location History can run independently of live Location sharing and uses the same visible foreground service.
 - Backend GitHub Actions build completed successfully for commit `036fd2122785b29c816f26a041c3d67229b272d8`. Android workflow runs have failed without exposing a job result in the latest runs; no APK artifact is verified.
 
 ## Remaining release gates
 1. Apply migration V009 to the actual production PostgreSQL database.
 2. Configure a real HTTPS `FAMILY_API_BASE_URL`; the app still defaults to the non-routable example URL.
 3. Add retry/queue reconciliation for offline grant changes and refresh Kids UI after a Parent approval.
-4. Verify that all history-ingestion routes enforce their matching access grants, not only live telemetry.
+4. Verify server authorization behavior with automated integration tests against a real PostgreSQL database.
 5. Run Android Gradle assemble, install APK on devices, and test all duration, expiry, Stop/Start, approval, pairing, Permit expiry, offline, reboot and Android permission-revocation cases.
 6. Confirm Parent UI and Kids UI compile together and that the generated APK contains one package.
