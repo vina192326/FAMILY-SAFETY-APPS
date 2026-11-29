@@ -13,6 +13,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import java.util.UUID
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 
 private val ownerManagedParentFeatures = setOf(
     "PAIRING", "PLANS_PAYMENTS", "LIVE_LOCATION", "LOCATION_HISTORY",
@@ -31,13 +33,16 @@ data class OwnerParentAccessRequest(
     val accountStatus: String,
     val enabledFeatures: List<String>,
     val note: String = "",
-    val confirmed: Boolean = false
+    val confirmed: Boolean = false,
+    val displayName: String = "",
+    val temporaryDisableMinutes: Int? = null
 )
 
 internal fun parentFeatureAllowed(parentId: UUID, feature: String): Boolean =
     familyDb.connection.use { c ->
         c.prepareStatement("""SELECT COALESCE((jsonb_exists(enabled_features, ?)),true)
-            FROM parent_access_controls WHERE parent_device_id=? AND account_status='ACTIVE'
+            FROM parent_access_controls WHERE parent_device_id=? AND (account_status='ACTIVE' OR
+                    (account_status='SUSPENDED' AND suspended_until IS NOT NULL AND suspended_until<=now()))
             UNION ALL
             SELECT true WHERE NOT EXISTS
               (SELECT 1 FROM parent_access_controls WHERE parent_device_id=?)
@@ -114,7 +119,8 @@ fun Route.ownerParentAccessRoutes() {
                         WHEN p.expires_at<=now() THEN 'EXPIRED' ELSE 'ACTIVE' END
                         FROM permits p WHERE p.parent_device_id=d.id ORDER BY p.created_at DESC LIMIT 1),'NONE'),
                     (SELECT CASE WHEN p.is_lifetime THEN NULL ELSE p.expires_at::text END
-                        FROM permits p WHERE p.parent_device_id=d.id ORDER BY p.created_at DESC LIMIT 1)
+                        FROM permits p WHERE p.parent_device_id=d.id ORDER BY p.created_at DESC LIMIT 1),
+                    COALESCE(a.display_name,''),a.suspended_until
                     FROM app_devices d LEFT JOIN parent_access_controls a ON a.parent_device_id=d.id
                     WHERE d.role='PARENT' ORDER BY d.last_seen_at DESC NULLS LAST LIMIT 500""").use { p ->
                     p.executeQuery().use { r -> buildList {
@@ -128,7 +134,9 @@ fun Route.ownerParentAccessRoutes() {
                             "subscriptionPlan" to r.getString(7),
                             "paymentStatus" to r.getString(8),
                             "permitStatus" to r.getString(9),
-                            "expiryDate" to r.getString(10)
+                            "expiryDate" to r.getString(10),
+                            "displayName" to r.getString(11),
+                            "suspendedUntil" to r.getObject(12)?.toString()
                         ))
                     } }
                 }
@@ -218,7 +226,7 @@ fun Route.ownerParentAccessRoutes() {
             }
             if (!changed) return@put call.familyFail("DEVICE_NOT_LINKED", HttpStatusCode.NotFound)
             call.respond(mapOf("status" to "UPDATED","parentDeviceId" to parentId.toString(),
-                "kidsDeviceId" to kidsId.toString(),"deviceStatus" to status,"enabledFeatures" to features))
+                "kidsDeviceId" to kidsId.toString(),"deviceStatus" to status,"enabledFeatures" to features,"suspendedUntil" to suspendedUntil?.toString()))
         }
 
         put("/{parentDeviceId}") {
@@ -231,6 +239,8 @@ fun Route.ownerParentAccessRoutes() {
             val features = req.enabledFeatures.distinct()
             if (status !in setOf("ACTIVE","SUSPENDED","BLOCKED","DELETED") ||
                 features.any { it !in ownerManagedParentFeatures } || req.note.length > 240 ||
+                req.displayName.length > 100 ||
+                (req.temporaryDisableMinutes != null && req.temporaryDisableMinutes !in 1..525600) ||
                 (status in setOf("BLOCKED", "DELETED") && !req.confirmed))
                 return@put call.familyFail("PARENT_ACCESS_REQUEST_INVALID")
             val updated = familyDb.connection.use { c ->
@@ -240,19 +250,24 @@ fun Route.ownerParentAccessRoutes() {
                         p.setObject(1,parentId); p.executeQuery().use { it.next() }
                     }
                     if (!exists) { c.rollback(); return@use false }
+                    val suspendedUntil = if (status == "SUSPENDED" && req.temporaryDisableMinutes != null)
+                        OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(req.temporaryDisableMinutes.toLong()) else null
                     c.prepareStatement("""INSERT INTO parent_access_controls
-                        (parent_device_id,account_status,enabled_features,note,updated_at,updated_by)
-                        VALUES(?,?,?::jsonb,?,now(),'OWNER')
+                        (parent_device_id,account_status,enabled_features,note,display_name,suspended_until,updated_at,updated_by)
+                        VALUES(?,?,?::jsonb,?,?,?,now(),'OWNER')
                         ON CONFLICT(parent_device_id) DO UPDATE SET account_status=EXCLUDED.account_status,
-                        enabled_features=EXCLUDED.enabled_features,note=EXCLUDED.note,updated_at=now(),updated_by='OWNER'""").use { p ->
+                        enabled_features=EXCLUDED.enabled_features,note=EXCLUDED.note,display_name=EXCLUDED.display_name,
+                        suspended_until=EXCLUDED.suspended_until,updated_at=now(),updated_by='OWNER'""").use { p ->
                         p.setObject(1,parentId); p.setString(2,status)
-                        p.setString(3,Json.encodeToString(features)); p.setString(4,req.note.trim()); p.executeUpdate()
+                        p.setString(3,Json.encodeToString(features)); p.setString(4,req.note.trim())
+                        p.setString(5,req.displayName.trim()); p.setObject(6,suspendedUntil); p.executeUpdate()
                     }
                     c.prepareStatement("""INSERT INTO owner_access_audit(action,target_type,parent_device_id,details)
                         VALUES('PARENT_ACCESS_UPDATED','PARENT',?,?::jsonb)""").use { p ->
                         p.setObject(1, parentId)
                         p.setString(2, Json.encodeToString(mapOf(
-                            "accountStatus" to status, "enabledFeatures" to features, "note" to req.note.trim()
+                            "accountStatus" to status, "enabledFeatures" to features, "note" to req.note.trim(),
+                            "displayName" to req.displayName.trim(), "suspendedUntil" to suspendedUntil?.toString()
                         )))
                         p.executeUpdate()
                     }
