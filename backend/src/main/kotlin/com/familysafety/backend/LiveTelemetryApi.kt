@@ -103,7 +103,9 @@ fun Route.liveTelemetryRoutes() {
                                     "foregroundAppLabel", "usageAccessPermission" -> "APP_USAGE"
                                     else -> "DEVICE_STATUS"
                                 }
-                                parentFeatureAllowed(parentId, feature) &&
+                                parentFeatureAllowed(parentId, "BACKGROUND_SYNC") &&
+                                    parentKidsDeviceAllowed(parentId, kidsId, "BACKGROUND_SYNC") &&
+                                    parentFeatureAllowed(parentId, feature) &&
                                     parentKidsDeviceAllowed(parentId, kidsId, feature)
                             }
                             if (filtered.isNotEmpty()) {
