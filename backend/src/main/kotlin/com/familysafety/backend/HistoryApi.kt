@@ -121,7 +121,7 @@ fun Route.historyApiRoutes() {
                                FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                                LEFT JOIN parent_history_preferences pref ON pref.parent_device_id=b.parent_device_id
                                WHERE b.kids_device_id=? AND b.revoked_at IS NULL
-                                 AND p.revoked_at IS NULL AND p.expires_at>now()"""
+                                 AND p.revoked_at IS NULL AND (p.is_lifetime OR p.expires_at>now())"""
                         ).use { p ->
                             p.setObject(1, kidsId)
                             p.executeQuery().use { r ->
