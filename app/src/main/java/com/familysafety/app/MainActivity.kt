@@ -530,7 +530,7 @@ Longitude: ${payload.optString("longitude", "Not reported")}""")
                             Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) }) { Text("View location in Maps") }
                         }
                     }
-                } } }
+                } }
                 item { StatusCard("Live data source", "This screen displays only the latest encrypted snapshot submitted by the linked Kids app. It does not generate or simulate location or app usage.") }
             }
             "Android Permission Health" -> {
