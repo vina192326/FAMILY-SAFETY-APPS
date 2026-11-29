@@ -50,6 +50,9 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var durationUnit by remember { mutableStateOf("HOURS") }
     var requests by remember { mutableStateOf(JSONArray()) }
     var freeGrants by remember { mutableStateOf(JSONArray()) }
+    var parentAccounts by remember { mutableStateOf(JSONArray()) }
+    var auditRows by remember { mutableStateOf(JSONArray()) }
+    var confirmDeleteParent by remember { mutableStateOf("") }
     var freeParentId by remember { mutableStateOf("") }
     var freeKidsId by remember { mutableStateOf("") }
     var freeDurationValue by remember { mutableStateOf("1") }
@@ -75,6 +78,8 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
             runCatching {
                 requests = api.lifetimeRequests()
                 freeGrants = api.freeAccessGrants()
+                parentAccounts = api.parentAccessAccounts()
+                auditRows = api.parentAccessAudit()
                 plans = api.plans()
                 whatsapp = api.supportNumber().ifBlank { "7091523681" }
                 submissions = api.paymentSubmissions()
@@ -179,6 +184,162 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         }
                     }
                     item { Divider() }
+                    item { Divider() }
+                    item { Text("Owner Master Parent Account Control", style = MaterialTheme.typography.titleLarge) }
+                    item { Text("Private Owner-only controls. Changes are applied per Parent account. Block/Delete require confirmation.", style = MaterialTheme.typography.bodySmall) }
+                    item { Text("Public Parent Accounts: ${parentAccounts.length()}", style = MaterialTheme.typography.titleMedium) }
+                    if (parentAccounts.length() == 0) item { Text("No Parent accounts registered yet.") }
+                    items((0 until parentAccounts.length()).toList()) { index ->
+                        val account = parentAccounts.optJSONObject(index) ?: org.json.JSONObject()
+                        val parentId = account.optString("parentDeviceId")
+                        val currentFeatures = account.optJSONArray("enabledFeatures") ?: JSONArray()
+                        val featureKeys = listOf("PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT")
+                        val featureLabels = mapOf(
+                            "PAIRING" to "Parent / Kids Pairing",
+                            "PLANS_PAYMENTS" to "Plans & Payments",
+                            "LIVE_LOCATION" to "Live Location",
+                            "LOCATION_HISTORY" to "Location History",
+                            "APP_USAGE" to "App Usage Monitoring",
+                            "DEVICE_STATUS" to "Device Health / Status",
+                            "SAFETY_ALERTS" to "Emergency / Safety Alerts",
+                            "DEVICE_MANAGEMENT" to "Device Management",
+                            "SUPPORT" to "Support"
+                        )
+                        val selected = remember(parentId, currentFeatures.toString()) {
+                            mutableStateListOf<String>().apply {
+                                for (i in 0 until currentFeatures.length()) add(currentFeatures.optString(i))
+                            }
+                        }
+                        var selectedStatus by remember(parentId, account.optString("accountStatus")) {
+                            mutableStateOf(account.optString("accountStatus", "ACTIVE"))
+                        }
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("Parent Account ID: $parentId", style = MaterialTheme.typography.titleMedium)
+                                Text("Device ID: $parentId", style = MaterialTheme.typography.bodySmall)
+                                Text("Last seen: ${account.optString("lastSeenAt", "Unknown")}", style = MaterialTheme.typography.bodySmall)
+                                Text("Account status: $selectedStatus", style = MaterialTheme.typography.labelLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf("ACTIVE","SUSPENDED","BLOCKED").forEach { status ->
+                                        TextButton(enabled = !busy && selectedStatus != status, onClick = {
+                                            if (status == "BLOCKED") confirmDeleteParent = "BLOCK:$parentId"
+                                            else scope.launch {
+                                                busy = true
+                                                runCatching {
+                                                    api.updateParentAccess(parentId, status, JSONArray(selected.toList()))
+                                                    selectedStatus = status
+                                                    parentAccounts = api.parentAccessAccounts()
+                                                    auditRows = api.parentAccessAudit()
+                                                    message = "Parent account status updated: $status"
+                                                }.onFailure { message = it.message ?: "Account status update failed" }
+                                                busy = false
+                                            }
+                                        }) { Text(status) }
+                                    }
+                                    TextButton(enabled = !busy && selectedStatus != "ACTIVE", onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                api.updateParentAccess(parentId, "ACTIVE", JSONArray(selected.toList()))
+                                                selectedStatus = "ACTIVE"
+                                                parentAccounts = api.parentAccessAccounts()
+                                                auditRows = api.parentAccessAudit()
+                                                message = "Parent account restored and activated."
+                                            }.onFailure { message = it.message ?: "Restore failed" }
+                                            busy = false
+                                        }
+                                    }) { Text("Restore / Unblock") }
+                                }
+                                Text("Individual feature access", style = MaterialTheme.typography.titleSmall)
+                                featureKeys.forEach { key ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(featureLabels[key] ?: key, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                        Checkbox(checked = selected.contains(key), enabled = !busy, onCheckedChange = { enabled ->
+                                            if (enabled && !selected.contains(key)) selected.add(key)
+                                            if (!enabled) selected.remove(key)
+                                        })
+                                    }
+                                }
+                                Button(enabled = !busy, onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        runCatching {
+                                            api.updateParentAccess(parentId, selectedStatus, JSONArray(selected.toList()))
+                                            parentAccounts = api.parentAccessAccounts()
+                                            auditRows = api.parentAccessAudit()
+                                            message = "Individual features saved for this Parent account."
+                                        }.onFailure { message = it.message ?: "Feature settings could not be saved" }
+                                        busy = false
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Save Individual Feature Settings") }
+                                OutlinedButton(enabled = !busy, onClick = { confirmDeleteParent = "DELETE:$parentId" }, modifier = Modifier.fillMaxWidth()) { Text("Confirm & Delete Parent Account") }
+                                OutlinedButton(enabled = !busy, onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        runCatching {
+                                            val result = api.parentAccessAudit(parentId)
+                                            auditRows = result
+                                            message = "Loaded account action history."
+                                        }.onFailure { message = it.message ?: "Unable to load account history" }
+                                        busy = false
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("View Account Action History") }
+                            }
+                        }
+                    }
+                    if (confirmDeleteParent.startsWith("BLOCK:")) {
+                        val target = confirmDeleteParent.removePrefix("BLOCK:")
+                        AlertDialog(onDismissRequest = { confirmDeleteParent = "" },
+                            title = { Text("Confirm Parent block") },
+                            text = { Text("Block this Parent account? The account will lose access until Owner restores it.") },
+                            confirmButton = { TextButton(onClick = {
+                                confirmDeleteParent = ""
+                                scope.launch {
+                                    busy = true
+                                    runCatching {
+                                        val selectedAccount = (0 until parentAccounts.length()).mapNotNull { parentAccounts.optJSONObject(it) }
+                                            .firstOrNull { it.optString("parentDeviceId") == target }
+                                        val features = selectedAccount?.optJSONArray("enabledFeatures") ?: JSONArray()
+                                        api.updateParentAccess(target, "BLOCKED", features, confirmed = true)
+                                        parentAccounts = api.parentAccessAccounts()
+                                        auditRows = api.parentAccessAudit()
+                                        message = "Parent account blocked."
+                                    }.onFailure { message = it.message ?: "Block failed" }
+                                    busy = false
+                                }
+                            }) { Text("Confirm Block") } },
+                            dismissButton = { TextButton(onClick = { confirmDeleteParent = "" }) { Text("Cancel") } })
+                    }
+                    if (confirmDeleteParent.startsWith("DELETE:")) {
+                        val target = confirmDeleteParent.removePrefix("DELETE:")
+                        AlertDialog(onDismissRequest = { confirmDeleteParent = "" },
+                            title = { Text("Permanently delete Parent access?") },
+                            text = { Text("This revokes the Parent login token, device bindings and permits. This action cannot be undone from this screen.") },
+                            confirmButton = { TextButton(onClick = {
+                                confirmDeleteParent = ""
+                                scope.launch {
+                                    busy = true
+                                    runCatching {
+                                        api.deleteParentAccess(target)
+                                        parentAccounts = api.parentAccessAccounts()
+                                        auditRows = api.parentAccessAudit()
+                                        message = "Parent account access deleted and revoked."
+                                    }.onFailure { message = it.message ?: "Delete failed" }
+                                    busy = false
+                                }
+                            }) { Text("Delete permanently") } },
+                            dismissButton = { TextButton(onClick = { confirmDeleteParent = "" }) { Text("Cancel") } })
+                    }
+                    item { Text("Owner Action History", style = MaterialTheme.typography.titleMedium) }
+                    if (auditRows.length() == 0) item { Text("No Owner access actions recorded yet.", style = MaterialTheme.typography.bodySmall) }
+                    items((0 until auditRows.length()).toList()) { index ->
+                        val audit = auditRows.optJSONObject(index) ?: org.json.JSONObject()
+                        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(10.dp)) {
+                            Text(audit.optString("action"), style = MaterialTheme.typography.titleSmall)
+                            Text("Parent: ${audit.optString("parentDeviceId")} • Kids: ${audit.optString("kidsDeviceId")}", style = MaterialTheme.typography.bodySmall)
+                            Text(audit.optString("createdAt"), style = MaterialTheme.typography.bodySmall)
+                        } }
+                    }
                     item { Divider() }
                     item { Text("Individual Free Access Approval", style = MaterialTheme.typography.titleLarge) }
                     item { Text("Only Owner can issue a temporary free Permit to one selected Parent + Kids device pair. Device IDs stay in this private dashboard.", style = MaterialTheme.typography.bodySmall) }
