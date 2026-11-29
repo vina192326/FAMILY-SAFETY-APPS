@@ -28,4 +28,4 @@
 
 ## Verification
 - Previous Android emulator run `46242705405` assembled the debug APK but failed before the test ran because the Compose UI test dependency had no explicit version. The dependency is now pinned to `1.7.6`.
-- New background/session files and integration require a fresh Android CI run. Do not treat them as verified until the Android build and emulator smoke test pass.
+- The Android lifecycle tests in `KidsBackgroundComponentsTest.kt` cover local session approval/stop and reject remote touch injection. New background/session files and integration require a fresh Android CI run. Do not treat them as verified until the Android build and emulator smoke test pass.
