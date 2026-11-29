@@ -66,7 +66,7 @@ private fun familyBasicAuth() = Base64.getEncoder().encodeToString("${familyEnv(
 @Serializable data class CreateOrderResponse(val orderId: String, val gatewayOrderId: String, val amountPaise: Long, val currency: String, val keyId: String)
 @Serializable data class VerifyPaymentRequest(val orderId: String, val gatewayPaymentId: String, val gatewaySignature: String)
 @Serializable data class VerifyPaymentResponse(val status: String, val permitCode: String, val expiresAt: String, val kidsDeviceId: String)
-@Serializable data class ParentDeviceSummary(val kidsDeviceId: String, val permitCode: String, val planName: String, val expiresAt: String, val bindingStatus: String)
+@Serializable data class ParentDeviceSummary(val kidsDeviceId: String, val permitCode: String, val planName: String, val expiresAt: String, val bindingStatus: String, val isLifetime: Boolean = false)
 @Serializable data class ParentPurchaseSummary(val orderId: String, val planName: String, val amountPaise: Long, val currency: String, val paymentStatus: String, val permitCode: String?, val createdAt: String)
 @Serializable data class FamilyError(val error: String)
 @Serializable data class KidsPermissionItem(val key: String, val granted: Boolean, val required: Boolean = false, val detail: String? = null)
@@ -374,11 +374,11 @@ fun Route.familyApiRoutes() {
         get("/parent/devices") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             val devices = familyDb.connection.use { c ->
-                c.prepareStatement("SELECT b.kids_device_id,p.public_code,s.name,p.expires_at,CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL OR (NOT p.is_lifetime AND p.expires_at<=now()) THEN 'INACTIVE' ELSE 'ACTIVE' END FROM device_bindings b JOIN permits p ON p.id=b.permit_id JOIN subscription_plans s ON s.id=p.plan_id WHERE b.parent_device_id=? ORDER BY b.bound_at DESC").use { p ->
+                c.prepareStatement("SELECT b.kids_device_id,p.public_code,s.name,CASE WHEN p.is_lifetime THEN 'NEVER' ELSE p.expires_at::text END,CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL OR (NOT p.is_lifetime AND p.expires_at<=now()) THEN 'INACTIVE' ELSE 'ACTIVE' END,p.is_lifetime FROM device_bindings b JOIN permits p ON p.id=b.permit_id JOIN subscription_plans s ON s.id=p.plan_id WHERE b.parent_device_id=? ORDER BY b.bound_at DESC").use { p ->
                     p.setObject(1, parentId)
                     p.executeQuery().use { r ->
                         buildList {
-                            while (r.next()) add(ParentDeviceSummary(r.getObject(1).toString(), r.getString(2), r.getString(3), r.getObject(4).toString(), r.getString(5)))
+                            while (r.next()) add(ParentDeviceSummary(r.getObject(1).toString(), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getBoolean(6)))
                         }
                     }
                 }
@@ -409,21 +409,21 @@ fun Route.familyApiRoutes() {
                 }
             }
             val binding = familyDb.connection.use { c ->
-                c.prepareStatement("""SELECT p.public_code,p.expires_at,b.parent_device_id,
+                c.prepareStatement("""SELECT p.public_code,CASE WHEN p.is_lifetime THEN 'NEVER' ELSE p.expires_at::text END,b.parent_device_id,p.is_lifetime,
                     CASE WHEN p.revoked_at IS NOT NULL THEN 'REVOKED'
                          WHEN (NOT p.is_lifetime AND p.expires_at<=now()) THEN 'EXPIRED' ELSE 'ACTIVE' END
                     FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                     WHERE b.kids_device_id=? AND b.revoked_at IS NULL""").use { p ->
                     p.setObject(1, kidsId)
                     p.executeQuery().use { r ->
-                        if (r.next()) listOf(r.getString(1), r.getObject(2).toString(), r.getObject(3).toString(), r.getString(4)) else null
+                        if (r.next()) listOf(r.getString(1), r.getString(2), r.getObject(3).toString(), r.getString(5), r.getBoolean(4).toString()) else null
                     }
                 }
             } ?: return@post call.familyFail("DEVICE_LINK_REVOKED", HttpStatusCode.Forbidden)
             // Pairing persists independently of a subscription Permit. An expired/revoked Permit
             // blocks data access, but does not force a new OTP unless the binding itself is revoked.
             call.respond(mapOf("status" to "BOUND", "permit" to binding[0], "expiresAt" to binding[1],
-                "parentDeviceId" to binding[2], "permitStatus" to binding[3], "canShareData" to (binding[3] == "ACTIVE")))
+                "parentDeviceId" to binding[2], "permitStatus" to binding[3], "isLifetime" to binding[4].toBoolean(), "canShareData" to (binding[3] == "ACTIVE")))
         }
     }
 }
