@@ -44,11 +44,11 @@ class OwnerApi(context: Context) {
     }
 
     suspend fun plans(): JSONArray = JSONArray(request("/v1/private/subscription/plans"))
-    suspend fun createPlan(name: String, amountPaise: Long, value: Int, unit: String): JSONObject =
+    suspend fun createPlan(name: String, amountPaise: Long, value: Int, unit: String, active: Boolean = true): JSONObject =
         JSONObject(request("/v1/private/subscription/plans", "POST",
             JSONObject().put("name", name).put("amountPaise", amountPaise)
                 .put("currency", "INR").put("durationValue", value).put("durationUnit", unit)
-                .put("historyDays", 7).put("capabilities", JSONArray()).put("isPublic", true)))
+                .put("historyDays", 7).put("capabilities", JSONArray()).put("isPublic", true).put("active", active)))
     suspend fun updatePlan(id: String, name: String, amountPaise: Long, value: Int, unit: String, active: Boolean): JSONObject =
         JSONObject(request("/v1/private/subscription/plans/$id", "PUT",
             JSONObject().put("name", name).put("amountPaise", amountPaise)
