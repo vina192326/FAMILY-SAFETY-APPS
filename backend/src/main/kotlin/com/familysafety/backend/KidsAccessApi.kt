@@ -37,7 +37,7 @@ private val accessDurations = setOf(
     "1M", "2M", "3M", "6M", "1Y", "2Y", "LIFETIME"
 )
 private val accessCapabilities = setOf(
-    "LOCATION", "APP_USAGE", "DEVICE_STATUS", "LOCATION_HISTORY", "SAFETY_NOTIFICATIONS"
+    "LOCATION", "APP_USAGE", "DEVICE_STATUS", "LOCATION_HISTORY"
 )
 private val guardianApprovalCapabilities = setOf("APP_USAGE", "LOCATION_HISTORY")
 
