@@ -10,15 +10,21 @@ import java.time.Instant
 internal class DeviceSyncManager(private val context: Context) {
     suspend fun syncOnce(): SyncResult = withContext(Dispatchers.IO) {
         val api = KidsApi(context)
-        runCatching { api.flushPendingSync() }
+        var flushFailed = false
+        runCatching { api.flushPendingSync() }.onFailure { flushFailed = true }
         val permissions = api.uploadPermissions(permissionSnapshot(context))
         val telemetry = collectKidsTelemetry(context, backgroundWorker = true)
+        val capturedAt = Instant.now().toString()
         val upload = if (telemetry.length() == 0) JSONObject().put("status", "NO_CONSENTED_DATA")
-            else api.uploadTelemetry(Instant.now().toString(), telemetry)
+            else api.uploadTelemetry(capturedAt, telemetry)
+        val history = if (KidsAccessGrantStore.active(context, "DEVICE_STATUS") && telemetry.length() > 0)
+            api.uploadHistory("TELEMETRY", capturedAt, telemetry)
+            else JSONObject().put("status", "NOT_ENABLED")
         SyncResult(
-            queued = permissions.optString("status") == "QUEUED" || upload.optString("status") == "QUEUED",
+            queued = flushFailed || permissions.optString("status") == "QUEUED" ||
+                upload.optString("status") == "QUEUED" || history.optString("status") == "QUEUED",
             network = telemetry.optString("networkType", "unknown"),
-            capturedAt = Instant.now().toString()
+            capturedAt = capturedAt
         )
     }
 }
