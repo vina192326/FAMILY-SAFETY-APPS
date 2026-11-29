@@ -26,7 +26,7 @@ import java.util.UUID
     val capabilities: List<String> = emptyList(),
     val isPublic: Boolean = true
 )
-@Serializable data class OwnerPlanUpdateRequest(val name: String, val amountPaise: Long, val currency: String = "INR", val durationValue: Int, val durationUnit: String, val historyDays: Int = 7, val capabilities: List<String> = emptyList(), val isPublic: Boolean = true, val active: Boolean = true)
+@Serializable data class OwnerPlanUpdateRequest(val name: String, val amountPaise: Long, val durationValue: Int, val durationUnit: String, val active: Boolean = true)
 @Serializable data class ParentLifetimeRequest(val pairingSessionId: String)
 @Serializable data class PermitRenewalSummary(val previousPermitCode: String, val replacementPermitCode: String, val planName: String, val amountPaise: Long, val currency: String, val renewedAt: String)
 @Serializable data class OwnerPlanSummary(val id: String, val name: String, val amountPaise: Long, val currency: String, val durationValue: Int, val durationUnit: String, val historyDays: Int, val capabilities: List<String>, val isPublic: Boolean, val active: Boolean)
@@ -102,13 +102,12 @@ fun Route.subscriptionAndLifetimeRoutes() {
                 req.historyDays !in 0..365 || req.capabilities.size > 30 || req.capabilities.any { it.length !in 1..64 })
                 return@put call.familyFail("PLAN_INVALID")
             val changed = familyDb.connection.use { c ->
-                c.prepareStatement("""UPDATE subscription_plans SET name=?,amount_paise=?,currency='INR',
-                    duration_value=?,duration_unit=?,history_days=?,capabilities=?::jsonb,is_public=?,active=?
+                c.prepareStatement("""UPDATE subscription_plans SET name=?,amount_paise=?,
+                    duration_value=?,duration_unit=?,active=?
                     WHERE id=? AND is_lifetime_plan=false""").use { p ->
                     p.setString(1,req.name.trim()); p.setLong(2,req.amountPaise)
-                    p.setInt(3,req.durationValue); p.setString(4,unit); p.setInt(5,req.historyDays)
-                    p.setString(6,Json.encodeToString(req.capabilities.distinct()))
-                    p.setBoolean(7,req.isPublic); p.setBoolean(8,req.active); p.setObject(9,planId)
+                    p.setInt(3,req.durationValue); p.setString(4,unit)
+                    p.setBoolean(5,req.active); p.setObject(6,planId)
                     p.executeUpdate()
                 }
             }
