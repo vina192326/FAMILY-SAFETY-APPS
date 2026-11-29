@@ -1,5 +1,8 @@
 # FAMILY SAFETY — One Android APK
 
+> **AI Studio handoff:** See [docs/AI_STUDIO_FINAL_HANDOFF.md](docs/AI_STUDIO_FINAL_HANDOFF.md) for the three-mode acceptance checklist, exact deployment requirements, and a safe AI Studio prompt. The root React/Vite preview is UI-only; it is not the native Android app. A generated provider HTTPS backend URL and PostgreSQL are required for real Parent↔Kids operation. No custom domain is required.
+
+
 The target product is one Android application with three separated experiences:
 - **Parent Mode** — direct Parent Dashboard; no account login.
 - **Kids Mode** — free to use, no subscription/payment; generates a temporary pairing OTP.
