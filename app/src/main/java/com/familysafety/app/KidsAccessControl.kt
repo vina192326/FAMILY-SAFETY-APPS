@@ -3,6 +3,9 @@ package com.familysafety.app
 import android.Manifest
 import android.app.AppOpsManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Process
 import androidx.compose.foundation.layout.Arrangement
@@ -195,6 +198,19 @@ private fun accessOsPermissionReady(context: Context, capability: String): Boole
     else -> true
 }
 
+private fun openAccessSettings(context: Context, capability: String) {
+    val intent = when (capability) {
+        "APP_USAGE" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        "SAFETY_NOTIFICATIONS" -> if (android.os.Build.VERSION.SDK_INT >= 26) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        }
+        else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+    }
+    runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
 @Composable
 internal fun KidsAccessControlPanel(
     context: Context,
@@ -328,8 +344,12 @@ internal fun KidsAccessControlPanel(
             confirmButton = {
                 Button(onClick = {
                     if (!accessOsPermissionReady(context, confirmKey)) {
-                        feedback = if (confirmKey == "APP_USAGE") "Enable Usage Access in Android Settings first. Sharing remains stopped."
-                            else "Grant the required Android location permission on this Kids device first. Sharing remains stopped."
+                        feedback = when (confirmKey) {
+                            "APP_USAGE" -> "Enable Usage Access in Android Settings first. Sharing remains stopped."
+                            "SAFETY_NOTIFICATIONS" -> "Allow Family Safety notifications in Android Settings first. Sharing remains stopped."
+                            else -> "Grant the required Android location permission on this Kids device first. Sharing remains stopped."
+                        }
+                        openAccessSettings(context, confirmKey)
                         pending = null
                     } else {
                         scope.launch {
