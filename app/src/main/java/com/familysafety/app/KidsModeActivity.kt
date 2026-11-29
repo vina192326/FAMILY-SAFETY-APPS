@@ -456,6 +456,32 @@ private fun KidsModeScreen(api: KidsApi) {
                             OutlinedButton(enabled = ready && !busy && !isPaired, onClick = {
                                 scope.launch { busy = true; runCatching { val code = api.rotateOtp(); otp = code.optString("pairingOtp"); expiry = code.optString("expiresAt"); message = "A new pairing code is ready." }.onFailure { error = it.message }; busy = false }
                             }) { Text("Generate new code") }
+                            OutlinedButton(enabled = ready && !busy, onClick = {
+                                scope.launch {
+                                    busy = true
+                                    runCatching { api.reconnect() }.onSuccess { link ->
+                                        isPaired = true
+                                        pairingStatus = if (link.optString("permitStatus") == "ACTIVE") "Paired — Permit active"
+                                            else "Paired — Permit ${link.optString("permitStatus").lowercase()}; data sharing is paused"
+                                        otp = "Device already paired"
+                                        expiry = ""
+                                        message = "Existing Parent link refreshed. No new OTP was needed."
+                                    }.onFailure { failure ->
+                                        if (failure.message.orEmpty().contains("DEVICE_LINK_REVOKED")) {
+                                            isPaired = false
+                                            pairingStatus = "Not paired — generate a code for Parent"
+                                            runCatching { api.rotateOtp() }.onSuccess { code ->
+                                                otp = code.optString("pairingOtp")
+                                                expiry = code.optString("expiresAt")
+                                            }.onFailure { error = it.message }
+                                        } else {
+                                            pairingStatus = "Offline — saved link is retained"
+                                            error = failure.message
+                                        }
+                                    }
+                                    busy = false
+                                }
+                            }) { Text("Refresh Parent link") }
                         }
                     }
                 }
