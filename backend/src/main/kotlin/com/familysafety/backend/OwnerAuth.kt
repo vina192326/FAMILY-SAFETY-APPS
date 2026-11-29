@@ -75,7 +75,7 @@ fun initializeOwnerAuthentication() {
     }
 }
 
-private fun ownerSessionValid(call: ApplicationCall): Boolean {
+internal fun ownerSessionValid(call: ApplicationCall): Boolean {
     val bearer = call.request.headers["Authorization"]
         ?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim()
         ?: return false
