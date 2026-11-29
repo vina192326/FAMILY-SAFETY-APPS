@@ -118,6 +118,8 @@ fun Route.subscriptionAndLifetimeRoutes() {
         }
         post("/parent/lifetime-requests") {
             val parentId = call.deviceId("PARENT") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "PAIRING") || !parentFeatureAllowed(parentId, "PLANS_PAYMENTS"))
+                return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val req = runCatching { call.receive<ParentLifetimeRequest>() }.getOrNull()
                 ?: return@post call.familyFail("PAIRING_SESSION_REQUIRED")
             val sessionId = runCatching { UUID.fromString(req.pairingSessionId) }.getOrNull()
@@ -418,6 +420,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
 
         get("/parent/permit-renewals") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "PLANS_PAYMENTS")) return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val rows = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT old.public_code,new.public_code,s.name,o.amount_paise,o.currency,h.renewed_at
                     FROM permit_renewal_history h
@@ -438,6 +441,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
 
         get("/parent/permit-status") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "PLANS_PAYMENTS")) return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
             val rows = familyDb.connection.use { c ->
