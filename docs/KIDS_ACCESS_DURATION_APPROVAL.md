@@ -17,6 +17,16 @@ Duration choices:
 - 1 year, 2 years;
 - Lifetime (no scheduled expiry, but always revocable).
 
+### Lifetime change, Stop/Start, and persistent device pairing
+- Lifetime is an active sharing duration, not a permanent lock. The child can change a Lifetime grant to any supported shorter duration at any time. The server must atomically replace the duration and calculate the new expiry from the change time; the old Lifetime state must no longer authorize collection.
+- Each capability has one clear toggle control: while active it reads **Stop**; after stopping it reads **Start**. Stop immediately changes that capability's app-level grant to stopped/revoked, blocks new collection and uploads for that capability, and records who stopped it and when. It must not silently unlink the device, delete the pairing, or revoke the separate device Permit.
+- Start re-enables only the selected capability after the child confirms the current duration and all required guardian approvals and Android OS permissions are valid. If an OS permission is missing, show the required Android Settings/request flow and keep the capability stopped until permission is actually granted. Start must not silently grant OS permissions.
+- A stopped capability stays stopped across app restart, reboot, offline/online transitions, and background/foreground changes. It must not auto-start merely because the device reconnects. A deliberate Start action is required.
+- Keep the Parent–Kids device binding persistent independently of capability sharing state. Do not impose an automatic pairing/connection expiry solely because a capability was stopped or its sharing duration expired. Reconnect using the existing valid binding without a new OTP while the app installation/device identity and server-side binding remain valid; a reinstall, cleared app data, explicit unlink/revoke, device replacement, or security action may require re-pairing.
+- “Link remains forever while both apps are installed” is a product goal, not a guarantee of continuous network reachability. Offline devices cannot communicate until connectivity returns; Android may stop processes or services. Show Connected / Offline / Last seen accurately. A data-sharing Stop must never be presented as Unpair/Disconnect.
+- Stop/Start controls are per capability. A global Stop All may be added only with clear confirmation and a separate Start All action; it must not change device pairing.
+
+
 Allow a different duration for each capability, rather than one blanket grant for every permission. Capabilities include location sharing, app-usage summary, device status/telemetry, location history, and safety notifications. Never bundle camera, microphone, SMS, contacts, call logs, accessibility remote control, screen capture, or arbitrary device control into this feature; those are not requested or necessary for the current product.
 
 ## Approval and safeguards
@@ -50,7 +60,7 @@ Suggested endpoints:
 - POST /v1/kids/access-grants/{grantId}/revoke
 - POST /v1/kids/permissions/snapshot
 
-Expiry worker marks grants expired and stops app-level collection where possible; it does not claim to revoke OS permission. Repeated approvals are idempotent. Audit all changes without storing unnecessary sensitive payload.
+Expiry worker marks grants expired and stops app-level collection where possible; it does not claim to revoke OS permission. Repeated approvals are idempotent. Stop/Start and duration changes must be authenticated, versioned, idempotent where practical, and audited. The collection/upload authorization check must reject stopped, revoked, expired, unapproved, or OS-permission-denied grants. Device pairing/Permit validity is checked independently and is not changed by a capability Stop.
 
 ## Acceptance tests
 1. Every duration choice stores the correct server expiry.
@@ -63,3 +73,9 @@ Expiry worker marks grants expired and stops app-level collection where possible
 8. One child's grant never authorizes another Kids device.
 9. UI displays selected duration, expiry and actual Android permission status separately.
 10. No false claim of uninterrupted 24-hour/lifetime Android access.
+11. A Lifetime grant can be changed to a shorter duration and the new expiry is enforced.
+12. Stop blocks further collection/upload for that capability and survives restart/reboot/offline transitions.
+13. Stop does not unlink the Kids device, expire its valid Permit, or force a new OTP.
+14. Start is shown after Stop and works only after fresh child confirmation, guardian approval if required, and actual Android permission validation.
+15. Expired/stopped capabilities do not auto-start on reconnect; the persistent device binding can reconnect independently.
+16. Device status distinguishes paired/bound from online/offline and displays last-seen time.
