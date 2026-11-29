@@ -55,15 +55,19 @@ fun Route.kidsSafetyEventRoutes() {
             val binding = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT b.parent_device_id FROM device_bindings b
                     JOIN permits p ON p.id=b.permit_id
+                    LEFT JOIN parent_access_controls a ON a.parent_device_id=b.parent_device_id
+                    LEFT JOIN parent_kids_device_controls x ON x.parent_device_id=b.parent_device_id AND x.kids_device_id=b.kids_device_id
                     WHERE b.kids_device_id=? AND b.revoked_at IS NULL
-                      AND p.revoked_at IS NULL AND (p.is_lifetime OR p.expires_at>now())""").use { p ->
+                      AND p.revoked_at IS NULL AND (p.is_lifetime OR p.expires_at>now())
+                      AND (COALESCE(a.account_status,'ACTIVE')='ACTIVE' OR
+                           (a.account_status='SUSPENDED' AND a.suspended_until IS NOT NULL AND a.suspended_until<=now()))
+                      AND COALESCE(jsonb_exists(a.enabled_features,'SAFETY_ALERTS'),true)
+                      AND COALESCE(x.device_status='ACTIVE' AND jsonb_exists(x.enabled_features,'SAFETY_ALERTS'),true)
+                    ORDER BY b.bound_at DESC LIMIT 1""").use { p ->
                     p.setObject(1, kidsId)
                     p.executeQuery().use { r -> if (r.next()) r.getObject(1, UUID::class.java) else null }
                 }
-            } ?: return@post call.familyFail("NO_VALID_BINDING_OR_PERMIT", HttpStatusCode.Forbidden)
-            if (!parentFeatureAllowed(binding, "SAFETY_ALERTS") ||
-                !parentKidsDeviceAllowed(binding, kidsId, "SAFETY_ALERTS"))
-                return@post call.familyFail("SAFETY_ALERTS_DISABLED_BY_OWNER", HttpStatusCode.Forbidden)
+            } ?: return@post call.familyFail("NO_ACTIVE_PARENT_WITH_SAFETY_ACCESS", HttpStatusCode.Forbidden)
 
             if (latitude != null && longitude != null) {
                 val locationAllowed = familyDb.connection.use { c ->
