@@ -700,6 +700,7 @@ class KidsLocationShareService : Service() {
             }
             serviceScope.launch {
                 runCatching {
+                    api.uploadPermissions(permissionSnapshot(this@KidsLocationShareService))
                     val payload = collectKidsTelemetry(this@KidsLocationShareService)
                     if (liveLocationActive) {
                         payload.put("latitude", location.latitude)
@@ -725,7 +726,6 @@ class KidsLocationShareService : Service() {
                     if (KidsAccessGrantStore.active(this@KidsLocationShareService, "APP_USAGE") && payload.has("foregroundAppLabel")) {
                         api.uploadHistory("APP_USAGE", captured, JSONObject().put("foregroundAppLabel", payload.optString("foregroundAppLabel")))
                     }
-                    api.uploadPermissions(permissionSnapshot(this@KidsLocationShareService))
                 }
             }
         }
