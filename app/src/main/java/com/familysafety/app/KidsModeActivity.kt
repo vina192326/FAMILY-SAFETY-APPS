@@ -175,16 +175,24 @@ internal class KidsApi(private val context: Context) {
             } finally { connection.disconnect() }
         }
 
-    suspend fun bootstrap(): JSONObject {
-        if (token() != null) return JSONObject().put("deviceId", prefs.getString("device_id", "")).put("existing", true)
-        // Android ID is app-signing-key scoped and normally survives app uninstall/reinstall
-        // on the same device. Never use IMEI/serial number or a random install-only UUID here.
+    private fun stableDeviceFingerprint(): String {
         val androidId = android.provider.Settings.Secure.getString(context.contentResolver,
             android.provider.Settings.Secure.ANDROID_ID).orEmpty()
-        val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
+        return java.security.MessageDigest.getInstance("SHA-256")
             .digest(("family-safety:kids:" + androidId).toByteArray())
             .joinToString("") { "%02x".format(it) }
-        val result = JSONObject(request("/v1/kids/bootstrap", "POST", JSONObject().put("installFingerprint", fingerprint), false))
+    }
+
+    suspend fun bootstrap(): JSONObject {
+        val fingerprint = stableDeviceFingerprint()
+        if (token() != null) {
+            val existingId = prefs.getString("device_id", "").orEmpty()
+            request("/v1/kids/device-identity", "POST",
+                JSONObject().put("installFingerprint", fingerprint))
+            return JSONObject().put("deviceId", existingId).put("existing", true)
+        }
+        val result = JSONObject(request("/v1/kids/bootstrap", "POST",
+            JSONObject().put("installFingerprint", fingerprint), false))
         saveToken(result.getString("deviceToken"))
         prefs.edit().putString("device_id", result.getString("deviceId")).apply()
         return result
