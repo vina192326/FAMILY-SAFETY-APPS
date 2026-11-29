@@ -56,6 +56,7 @@ private fun familyHmac(secret: String, value: String): String {
 private fun familyBasicAuth() = Base64.getEncoder().encodeToString("${familyEnv("RAZORPAY_KEY_ID")}:${familyEnv("RAZORPAY_KEY_SECRET")}".toByteArray())
 
 @Serializable data class DeviceBootstrapRequest(val installFingerprint: String)
+@Serializable data class DeviceIdentityRefreshRequest(val installFingerprint: String)
 @Serializable data class DeviceBootstrapResponse(val deviceId: String, val deviceToken: String, val pairingOtp: String? = null, val otpExpiresAt: String? = null)
 @Serializable data class OtpResponse(val pairingOtp: String, val expiresAt: String)
 @Serializable data class PairingOtpRequest(val otp: String)
@@ -107,6 +108,8 @@ fun Route.familyApiRoutes() {
     route("/v1") {
         post("/kids/bootstrap") { bootstrapFamilyDevice("KIDS") }
         post("/parent/bootstrap") { bootstrapFamilyDevice("PARENT") }
+        post("/kids/device-identity") { refreshDeviceIdentity("KIDS") }
+        post("/parent/device-identity") { refreshDeviceIdentity("PARENT") }
 
 
         post("/kids/permissions") {
@@ -447,4 +450,18 @@ private suspend fun io.ktor.server.routing.RoutingContext.bootstrapFamilyDevice(
         }
     }
     call.respond(DeviceBootstrapResponse(deviceId.toString(), token, otp, expiry?.toString()))
+}
+
+private suspend fun io.ktor.server.routing.RoutingContext.refreshDeviceIdentity(role: String) {
+    val id = call.deviceId(role) ?: return call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+    val req = runCatching { call.receive<DeviceIdentityRefreshRequest>() }.getOrNull()
+        ?: return call.familyFail("DEVICE_IDENTITY_INVALID")
+    if (!req.installFingerprint.matches(Regex("[a-fA-F0-9]{64}"))) return call.familyFail("DEVICE_IDENTITY_INVALID")
+    val changed = familyDb.connection.use { c ->
+        c.prepareStatement("UPDATE app_devices SET install_fingerprint=?,last_seen_at=now() WHERE id=? AND role=? AND NOT EXISTS (SELECT 1 FROM app_devices other WHERE other.role=? AND other.install_fingerprint=? AND other.id<>?)").use { p ->
+            p.setString(1,req.installFingerprint); p.setObject(2,id); p.setString(3,role); p.setString(4,role); p.setString(5,req.installFingerprint); p.setObject(6,id); p.executeUpdate()
+        }
+    }
+    if (changed != 1) return call.familyFail("DEVICE_IDENTITY_CONFLICT", HttpStatusCode.Conflict)
+    call.respond(mapOf("status" to "DEVICE_IDENTITY_VERIFIED", "deviceId" to id.toString()))
 }
