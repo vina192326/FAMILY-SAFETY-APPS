@@ -79,6 +79,17 @@ private val supportedKidsPermissions = setOf(
     "DEVICE_ADMIN_LOCK", "EXACT_ALARMS", "FULL_SCREEN_INTENT"
 )
 
+/** Permission evidence must be recent; a stale Kids snapshot is not treated as consent. */
+internal fun kidsPermissionIsFreshAndGranted(kidsId: UUID, permissionKey: String): Boolean =
+    familyDb.connection.use { c ->
+        c.prepareStatement("""SELECT 1 FROM kid_permission_status
+            WHERE kids_device_id=? AND permission_key=? AND granted=true
+              AND last_checked_at > now() - interval '30 minutes'""").use { p ->
+            p.setObject(1, kidsId); p.setString(2, permissionKey)
+            p.executeQuery().use { it.next() }
+        }
+    }
+
 internal fun io.ktor.server.application.ApplicationCall.deviceId(role: String): UUID? {
     val raw = request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim() ?: return null
     return familyDb.connection.use { c ->
