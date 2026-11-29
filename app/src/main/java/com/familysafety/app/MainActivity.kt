@@ -64,6 +64,7 @@ private fun FamilyParentApp(api: ParentApi) {
     var deviceId by remember { mutableStateOf("") }
     var devices by remember { mutableStateOf(JSONArray()) }
     var history by remember { mutableStateOf(JSONArray()) }
+    var safetyEvents by remember { mutableStateOf(JSONArray()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf("Connecting securely…") }
@@ -79,6 +80,16 @@ private fun FamilyParentApp(api: ParentApi) {
             try {
                 deviceId = api.bootstrap()
                 devices = api.devices()
+                val mergedSafetyEvents = JSONArray()
+                for (i in 0 until devices.length()) {
+                    val kidsId = devices.optJSONObject(i)?.optString("kidsDeviceId").orEmpty()
+                    if (kidsId.isNotBlank()) {
+                        runCatching { api.safetyEvents(kidsId) }.onSuccess { rows ->
+                            for (j in 0 until rows.length()) rows.optJSONObject(j)?.let { mergedSafetyEvents.put(it) }
+                        }
+                    }
+                }
+                safetyEvents = mergedSafetyEvents
                 val prefs = api.historyPreferences()
                 pdfPreference = prefs.optBoolean("savePdfBeforeDelete", false)
                 retentionHours = prefs.optInt("retentionHours", 168)
@@ -90,6 +101,15 @@ private fun FamilyParentApp(api: ParentApi) {
         }
     }
     LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(tab) {
+        if (tab == Tab.Alerts) {
+            refresh()
+            while (true) {
+                delay(30_000)
+                refresh()
+            }
+        }
+    }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Navy, secondary = Teal, background = Canvas, surface = Color.White, error = Danger)) {
         Scaffold(
@@ -155,7 +175,19 @@ private fun FamilyParentApp(api: ParentApi) {
                     }, onDevice = { id -> selectedDevice = id; page = "Child Profile" }, onHistory = { id -> selectedDevice = id; page = "History" })
                     tab == Tab.Devices -> DevicesPage(devices, onAction = { page = it; if (it == "Pair Device") selectedDevice = "" })
                     tab == Tab.Activity -> ActivityPage(devices, onOpen = { id -> selectedDevice = id; page = "History" }, onReports = { page = "Reports" })
-                    tab == Tab.Alerts -> AlertsPage(onOpen = { page = it })
+                    tab == Tab.Alerts -> AlertsPage(
+                        events = safetyEvents,
+                        busy = busy,
+                        onRefresh = { refresh() },
+                        onAcknowledge = { eventId ->
+                            scope.launch {
+                                runCatching { api.acknowledgeSafetyEvent(eventId) }
+                                    .onSuccess { refresh() }
+                                    .onFailure { error = it.message }
+                            }
+                        },
+                        onOpen = { page = it }
+                    )
                     else -> SettingsPage(search, { search = it }, pdfPreference, retentionHours, { enabled ->
                         pdfPreference = enabled
                         scope.launch { runCatching { val saved = api.saveHistoryPreferences(enabled, retentionHours); pdfPreference = saved.optBoolean("savePdfBeforeDelete", enabled) }.onFailure { error = it.message } }
@@ -267,10 +299,56 @@ private fun ActivityPage(devices: JSONArray, onOpen: (String) -> Unit, onReports
 }
 
 @Composable
-private fun AlertsPage(onOpen: (String) -> Unit) {
+@Composable
+private fun AlertsPage(
+    events: JSONArray,
+    busy: Boolean,
+    onRefresh: () -> Unit,
+    onAcknowledge: (String) -> Unit,
+    onOpen: (String) -> Unit
+) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { SectionTitle("Alerts & Emergency Centre", "Live alerts") }
-        item { EmptyCard("No alert feed connected", "SOS, geofence and check-in events will appear here when their backend event pipeline is enabled.", "Alert settings") { onOpen("Notification Settings") } }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SectionTitle("Alerts & Emergency Centre", "Kids SOS and Check-In")
+                }
+                TextButton(onClick = onRefresh, enabled = !busy) { Text(if (busy) "Refreshing…" else "Refresh") }
+            }
+        }
+        if (events.length() == 0) item {
+            EmptyCard("No safety events", "SOS and Check-In events sent by a linked Kids device will appear here. Alerts refresh every 30 seconds while this tab is open.", "Alert settings") { onOpen("Notification Settings") }
+        }
+        items((0 until events.length()).toList()) { index ->
+            val event = events.optJSONObject(index) ?: JSONObject()
+            val eventId = event.optString("id")
+            val eventType = event.optString("eventType", "SAFETY EVENT")
+            val state = event.optString("state", "OPEN")
+            Card(colors = CardDefaults.cardColors(containerColor = if (eventType == "SOS") Color(0xFFFFF1F2) else Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (eventType == "SOS") "SOS — HELP REQUESTED" else "SAFETY CHECK-IN",
+                            Modifier.weight(1f), color = if (eventType == "SOS") Danger else Ink, fontWeight = FontWeight.Bold)
+                        AssistChip(onClick = {}, label = { Text(state) })
+                    }
+                    Text(event.optString("message"), color = Ink)
+                    Text("Kids device: ${event.optString("kidsDeviceId")}", color = Muted, fontSize = 11.sp)
+                    Text("Sent: ${event.optString("createdAt")}", color = Muted, fontSize = 11.sp)
+                    if (!event.isNull("latitude") && !event.isNull("longitude")) {
+                        Text("Shared location: ${event.optString("latitude")}, ${event.optString("longitude")}", color = Muted, fontSize = 11.sp)
+                    }
+                    if (state == "OPEN") {
+                        Button(onClick = { onAcknowledge(eventId) }, enabled = eventId.isNotBlank()) {
+                            Text("Acknowledge")
+                        }
+                    } else if (state == "ACKNOWLEDGED") {
+                        Text("Parent acknowledged this event.", color = Teal, fontSize = 12.sp)
+                    } else {
+                        Text("This event was cancelled by Kids.", color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
         item { ActionTile("Location & Safe Places", "Map, routes and geofences", Icons.Default.Map, Modifier.fillMaxWidth()) { onOpen("Location & Safe Places") } }
         item { ActionTile("Quiet Hours & Sounds", "Notification behavior", Icons.Default.NotificationsActive, Modifier.fillMaxWidth()) { onOpen("Notification Settings") } }
     }
