@@ -287,7 +287,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             }
                         }
                     }
-                    if (confirmDeleteParent.startsWith("BLOCK:")) {
+                    item { if (confirmDeleteParent.startsWith("BLOCK:")) {
                         val target = confirmDeleteParent.removePrefix("BLOCK:")
                         AlertDialog(onDismissRequest = { confirmDeleteParent = "" },
                             title = { Text("Confirm Parent block") },
@@ -310,7 +310,8 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             }) { Text("Confirm Block") } },
                             dismissButton = { TextButton(onClick = { confirmDeleteParent = "" }) { Text("Cancel") } })
                     }
-                    if (confirmDeleteParent.startsWith("DELETE:")) {
+                    } }
+                    item { if (confirmDeleteParent.startsWith("DELETE:")) {
                         val target = confirmDeleteParent.removePrefix("DELETE:")
                         AlertDialog(onDismissRequest = { confirmDeleteParent = "" },
                             title = { Text("Permanently delete Parent access?") },
@@ -330,6 +331,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             }) { Text("Delete permanently") } },
                             dismissButton = { TextButton(onClick = { confirmDeleteParent = "" }) { Text("Cancel") } })
                     }
+                    } }
                     item { Text("Owner Action History", style = MaterialTheme.typography.titleMedium) }
                     if (auditRows.length() == 0) item { Text("No Owner access actions recorded yet.", style = MaterialTheme.typography.bodySmall) }
                     items((0 until auditRows.length()).toList()) { index ->
