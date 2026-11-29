@@ -92,6 +92,26 @@ fun Route.kidsSafetyEventRoutes() {
             ))
         }
 
+        get("/kids/safety-events") {
+            val kidsId = call.deviceId("KIDS")
+                ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            val events = familyDb.connection.use { c ->
+                c.prepareStatement("""SELECT id,event_type,message,latitude,longitude,event_state,created_at,acknowledged_at
+                    FROM kids_safety_events WHERE kids_device_id=?
+                    ORDER BY created_at DESC LIMIT 20""").use { p ->
+                    p.setObject(1, kidsId)
+                    p.executeQuery().use { r -> buildList {
+                        while (r.next()) add(KidsSafetyEventView(
+                            r.getObject(1).toString(), kidsId.toString(), r.getString(2), r.getString(3),
+                            r.getObject(4)?.toString()?.toDoubleOrNull(), r.getObject(5)?.toString()?.toDoubleOrNull(),
+                            r.getString(6), r.getObject(7).toString(), r.getObject(8)?.toString()
+                        ))
+                    } }
+                }
+            }
+            call.respond(events)
+        }
+
         get("/parent/safety-events") {
             val parentId = call.deviceId("PARENT")
                 ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
