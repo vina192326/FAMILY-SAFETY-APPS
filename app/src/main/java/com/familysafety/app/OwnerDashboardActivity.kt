@@ -233,7 +233,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 Text("Connected Kids devices: ${linkedKids.length()}", style = MaterialTheme.typography.labelMedium)
                                 for (kidIndex in 0 until linkedKids.length()) {
                                     val kid = linkedKids.optJSONObject(kidIndex) ?: org.json.JSONObject()
-                                    Text("Kids: ${kid.optString("kidsDeviceId")} • ${kid.optString("permitStatus")} • ${kid.optString("planName")} • ${kid.optString("expiresAt")}", style = MaterialTheme.typography.bodySmall)
+                                    Text("Kids: ${kid.optString("kidsDeviceId")} • Device: ${kid.optString("deviceStatus")} • Permit: ${kid.optString("permitStatus")} • ${kid.optString("planName")} • ${kid.optString("expiresAt")}", style = MaterialTheme.typography.bodySmall)
                                 }
                                 var editedDisplayName by remember(parentId) { mutableStateOf(account.optString("displayName")) }
                                 var temporaryDisableHours by remember(parentId) { mutableStateOf("24") }
