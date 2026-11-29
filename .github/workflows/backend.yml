@@ -63,7 +63,7 @@ jobs:
           fi
           PGPASSWORD="$DATABASE_PASSWORD" psql -h 127.0.0.1 -U "$DATABASE_USER" -d familysafety -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank;"
           applied="$(PGPASSWORD="$DATABASE_PASSWORD" psql -h 127.0.0.1 -U "$DATABASE_USER" -d familysafety -Atc "SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL;")"
-          test "$applied" = "28"
+          test "$applied" = "29"
           binding_pk="$(PGPASSWORD="$DATABASE_PASSWORD" psql -h 127.0.0.1 -U "$DATABASE_USER" -d familysafety -Atc "SELECT string_agg(a.attname, ',' ORDER BY u.ordinality) FROM pg_constraint c CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS u(attnum, ordinality) JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=u.attnum WHERE c.conrelid='device_bindings'::regclass AND c.contype='p';")"
           test "$binding_pk" = "kids_device_id,parent_device_id"
           telemetry_pk="$(PGPASSWORD="$DATABASE_PASSWORD" psql -h 127.0.0.1 -U "$DATABASE_USER" -d familysafety -Atc "SELECT string_agg(a.attname, ',' ORDER BY u.ordinality) FROM pg_constraint c CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS u(attnum, ordinality) JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=u.attnum WHERE c.conrelid='kids_live_telemetry'::regclass AND c.contype='p';")"
