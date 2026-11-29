@@ -54,9 +54,7 @@ fun Route.kidsSafetyEventRoutes() {
 
             val binding = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT b.parent_device_id FROM device_bindings b
-                    JOIN permits p ON p.id=b.permit_id
-                    WHERE b.kids_device_id=? AND b.revoked_at IS NULL
-                      AND p.revoked_at IS NULL AND p.expires_at>now()""").use { p ->
+                    WHERE b.kids_device_id=? AND b.revoked_at IS NULL""").use { p ->
                     p.setObject(1, kidsId)
                     p.executeQuery().use { r -> if (r.next()) r.getObject(1, UUID::class.java) else null }
                 }
@@ -128,9 +126,8 @@ fun Route.kidsSafetyEventRoutes() {
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
             val allowed = familyDb.connection.use { c ->
-                c.prepareStatement("""SELECT 1 FROM device_bindings b JOIN permits p ON p.id=b.permit_id
-                    WHERE b.kids_device_id=? AND b.parent_device_id=? AND b.revoked_at IS NULL
-                      AND p.revoked_at IS NULL AND p.expires_at>now()""").use { p ->
+                c.prepareStatement("""SELECT 1 FROM device_bindings b
+                    WHERE b.kids_device_id=? AND b.parent_device_id=? AND b.revoked_at IS NULL""").use { p ->
                     p.setObject(1, kidsId); p.setObject(2, parentId); p.executeQuery().use { it.next() }
                 }
             }
@@ -160,10 +157,10 @@ fun Route.kidsSafetyEventRoutes() {
             val updated = familyDb.connection.use { c ->
                 c.prepareStatement("""UPDATE kids_safety_events e SET event_state='ACKNOWLEDGED',
                     acknowledged_at=now(),acknowledged_by=?
-                    FROM device_bindings b JOIN permits p ON p.id=b.permit_id
+                    FROM device_bindings b
                     WHERE e.id=? AND e.parent_device_id=? AND e.event_state='OPEN'
                       AND b.kids_device_id=e.kids_device_id AND b.parent_device_id=?
-                      AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND p.expires_at>now()""").use { p ->
+                      AND b.revoked_at IS NULL""").use { p ->
                     p.setObject(1, parentId); p.setObject(2, eventId); p.setObject(3, parentId)
                     p.setObject(4, parentId); p.executeUpdate()
                 }
