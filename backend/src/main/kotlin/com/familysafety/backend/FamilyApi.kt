@@ -94,7 +94,10 @@ internal fun kidsPermissionIsFreshAndGranted(kidsId: UUID, permissionKey: String
 internal fun io.ktor.server.application.ApplicationCall.deviceId(role: String): UUID? {
     val raw = request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim() ?: return null
     return familyDb.connection.use { c ->
-        c.prepareStatement("SELECT id FROM app_devices WHERE token_hash=? AND role=?").use { p ->
+        c.prepareStatement("""SELECT d.id FROM app_devices d
+            LEFT JOIN parent_access_controls a ON a.parent_device_id=d.id
+            WHERE d.token_hash=? AND d.role=?
+              AND (d.role <> 'PARENT' OR COALESCE(a.account_status,'ACTIVE')='ACTIVE')""").use { p ->
             p.setString(1, familyHashToken(raw)); p.setString(2, role)
             p.executeQuery().use { r -> if (r.next()) r.getObject(1, UUID::class.java) else null }
         }
