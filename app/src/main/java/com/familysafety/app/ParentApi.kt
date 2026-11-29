@@ -127,6 +127,10 @@ class ParentApi(private val context: Context) {
         JSONObject(request("/v1/parent/payments/orders", "POST",
             JSONObject().put("planId", planId).put("pairingSessionId", pairingSessionId)))
 
+    suspend fun verifyPayment(orderId: String, paymentId: String, signature: String): JSONObject =
+        JSONObject(request("/v1/parent/payments/verify", "POST",
+            JSONObject().put("orderId", orderId).put("gatewayPaymentId", paymentId).put("gatewaySignature", signature)))
+
     suspend fun liveTelemetry(kidsDeviceId: String): JSONObject =
         JSONObject(request("/v1/parent/telemetry?kidsDeviceId=$kidsDeviceId"))
 
