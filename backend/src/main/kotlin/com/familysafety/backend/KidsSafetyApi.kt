@@ -54,7 +54,9 @@ fun Route.kidsSafetyEventRoutes() {
 
             val binding = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT b.parent_device_id FROM device_bindings b
-                    WHERE b.kids_device_id=? AND b.revoked_at IS NULL""").use { p ->
+                    JOIN permits p ON p.id=b.permit_id
+                    WHERE b.kids_device_id=? AND b.revoked_at IS NULL
+                      AND p.revoked_at IS NULL AND p.expires_at>now()""").use { p ->
                     p.setObject(1, kidsId)
                     p.executeQuery().use { r -> if (r.next()) r.getObject(1, UUID::class.java) else null }
                 }
@@ -126,8 +128,9 @@ fun Route.kidsSafetyEventRoutes() {
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
             val allowed = familyDb.connection.use { c ->
-                c.prepareStatement("""SELECT 1 FROM device_bindings b
-                    WHERE b.kids_device_id=? AND b.parent_device_id=? AND b.revoked_at IS NULL""").use { p ->
+                c.prepareStatement("""SELECT 1 FROM device_bindings b JOIN permits p ON p.id=b.permit_id
+                    WHERE b.kids_device_id=? AND b.parent_device_id=? AND b.revoked_at IS NULL
+                      AND p.revoked_at IS NULL AND p.expires_at>now()""").use { p ->
                     p.setObject(1, kidsId); p.setObject(2, parentId); p.executeQuery().use { it.next() }
                 }
             }
