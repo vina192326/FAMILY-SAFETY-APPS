@@ -74,6 +74,14 @@ fun Route.kidsSafetyEventRoutes() {
                 if (!locationAllowed) return@post call.familyFail("LOCATION_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
             }
 
+            val recentEvents = familyDb.connection.use { c ->
+                c.prepareStatement("SELECT count(*) FROM kids_safety_events WHERE kids_device_id=? AND created_at>now()-interval '1 minute'").use { p ->
+                    p.setObject(1, kidsId)
+                    p.executeQuery().use { r -> r.next(); r.getInt(1) }
+                }
+            }
+            if (recentEvents >= 10) return@post call.familyFail("SAFETY_EVENT_RATE_LIMIT", HttpStatusCode.TooManyRequests)
+
             val id = UUID.randomUUID()
             val createdAt = Instant.now()
             familyDb.connection.use { c ->
