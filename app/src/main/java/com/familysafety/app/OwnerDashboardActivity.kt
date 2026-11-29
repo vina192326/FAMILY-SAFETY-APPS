@@ -212,7 +212,9 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             "SUPPORT" to "Support",
                             "MULTI_DEVICE_LINKING" to "Multi-Device Linking",
                             "MULTIPLE_KIDS_MANAGEMENT" to "Multiple Kids Management",
-                            "BACKGROUND_SYNC" to "Background Synchronization"
+                            "BACKGROUND_SYNC" to "Background Synchronization",
+                            "DEVICE_REPORTS" to "Device Reports",
+                            "DEVICE_ACTIVITY_HISTORY" to "Device Activity History"
                         )
                         val selected = remember(parentId, currentFeatures.toString()) {
                             mutableStateListOf<String>().apply {
