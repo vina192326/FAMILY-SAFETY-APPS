@@ -295,7 +295,7 @@ internal class KidsApi(private val context: Context) {
     fun deviceId(): String = prefs.getString("device_id", "").orEmpty()
 }
 
-private fun permissionGranted(context: Context, key: String): Boolean = when (key) {
+internal fun permissionGranted(context: Context, key: String): Boolean = when (key) {
     "LOCATION_FOREGROUND" -> context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     "LOCATION_BACKGROUND" -> Build.VERSION.SDK_INT < 29 || context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
