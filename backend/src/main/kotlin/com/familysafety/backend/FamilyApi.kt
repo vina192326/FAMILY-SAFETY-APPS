@@ -399,7 +399,9 @@ fun Route.familyApiRoutes() {
 
         get("/parent/devices") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            if (!parentFeatureAllowed(parentId, "DEVICE_MANAGEMENT")) return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
+            if (!parentFeatureAllowed(parentId, "DEVICE_MANAGEMENT") ||
+                !parentFeatureAllowed(parentId, "MULTIPLE_KIDS_MANAGEMENT"))
+                return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val devices = familyDb.connection.use { c ->
                 c.prepareStatement("SELECT b.kids_device_id,p.public_code,s.name,CASE WHEN p.is_lifetime THEN 'NEVER' ELSE p.expires_at::text END,CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL OR (NOT p.is_lifetime AND p.expires_at<=now()) THEN 'INACTIVE' ELSE 'ACTIVE' END,p.is_lifetime FROM device_bindings b JOIN permits p ON p.id=b.permit_id JOIN subscription_plans s ON s.id=p.plan_id WHERE b.parent_device_id=? ORDER BY b.bound_at DESC").use { p ->
                     p.setObject(1, parentId)
