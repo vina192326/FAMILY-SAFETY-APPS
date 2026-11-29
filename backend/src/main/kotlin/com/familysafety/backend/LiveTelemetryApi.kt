@@ -82,25 +82,36 @@ fun Route.liveTelemetryRoutes() {
                 return@post call.familyFail("ANDROID_USAGE_ACCESS_NOT_CONFIRMED", HttpStatusCode.Forbidden)
             if (needsDeviceStatus && "DEVICE_STATUS" !in activeGrants)
                 return@post call.familyFail("DEVICE_STATUS_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
-            val parentId = familyDb.connection.use { c ->
-                c.prepareStatement("""SELECT parent_device_id FROM device_bindings b JOIN permits p ON p.id=b.permit_id
+            val parentIds = familyDb.connection.use { c ->
+                c.prepareStatement("""SELECT b.parent_device_id FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                     WHERE b.kids_device_id=? AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND p.expires_at>now()""").use { p ->
-                    p.setObject(1,kidsId); p.executeQuery().use { r -> if(r.next()) r.getObject(1,UUID::class.java) else null }
-                }
-            } ?: return@post call.familyFail("NO_VALID_BINDING", HttpStatusCode.Forbidden)
-            val encrypted = runCatching { telemetryEncrypt(kidsId, req.payloadJson.toByteArray()) }.getOrElse {
-                return@post call.familyFail("TELEMETRY_ENCRYPTION_UNAVAILABLE", HttpStatusCode.ServiceUnavailable)
-            }
-            familyDb.connection.use { c ->
-                c.prepareStatement("""INSERT INTO kids_live_telemetry(kids_device_id,parent_device_id,captured_at,payload_iv,payload_ciphertext)
-                    VALUES(?,?,?,?,?) ON CONFLICT(kids_device_id) DO UPDATE SET parent_device_id=EXCLUDED.parent_device_id,
-                    captured_at=EXCLUDED.captured_at,payload_iv=EXCLUDED.payload_iv,payload_ciphertext=EXCLUDED.payload_ciphertext,updated_at=now()
-                    WHERE kids_live_telemetry.captured_at<=EXCLUDED.captured_at""").use { p ->
-                    p.setObject(1,kidsId); p.setObject(2,parentId); p.setObject(3,OffsetDateTime.ofInstant(captured, ZoneOffset.UTC))
-                    p.setBytes(4,encrypted.first); p.setBytes(5,encrypted.second); p.executeUpdate()
+                    p.setObject(1,kidsId)
+                    p.executeQuery().use { r -> buildList { while(r.next()) add(r.getObject(1,UUID::class.java)) } }
                 }
             }
-            call.respond(mapOf("status" to "RECORDED"))
+            if (parentIds.isEmpty()) return@post call.familyFail("NO_VALID_BINDING", HttpStatusCode.Forbidden)
+            runCatching {
+                familyDb.connection.use { c ->
+                    c.autoCommit = false
+                    try {
+                        parentIds.forEach { parentId ->
+                            val encrypted = telemetryEncrypt(kidsId, req.payloadJson.toByteArray())
+                            c.prepareStatement("""INSERT INTO kids_live_telemetry(kids_device_id,parent_device_id,captured_at,payload_iv,payload_ciphertext)
+                                VALUES(?,?,?,?,?) ON CONFLICT(kids_device_id,parent_device_id) DO UPDATE SET
+                                captured_at=EXCLUDED.captured_at,payload_iv=EXCLUDED.payload_iv,
+                                payload_ciphertext=EXCLUDED.payload_ciphertext,updated_at=now()
+                                WHERE kids_live_telemetry.captured_at<=EXCLUDED.captured_at""").use { p ->
+                                p.setObject(1,kidsId); p.setObject(2,parentId); p.setObject(3,OffsetDateTime.ofInstant(captured, ZoneOffset.UTC))
+                                p.setBytes(4,encrypted.first); p.setBytes(5,encrypted.second); p.executeUpdate()
+                            }
+                        }
+                        c.commit()
+                    } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
+                }
+            }.getOrElse {
+                return@post call.familyFail("TELEMETRY_STORAGE_FAILED", HttpStatusCode.InternalServerError)
+            }
+            call.respond(mapOf("status" to "RECORDED", "linkedParentCount" to parentIds.size))
         }
         get("/parent/telemetry") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
