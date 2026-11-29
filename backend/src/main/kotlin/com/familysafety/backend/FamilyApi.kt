@@ -187,6 +187,15 @@ fun Route.familyApiRoutes() {
         post("/parent/pairing/validate") {
             val parentId = call.deviceId("PARENT") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             if (!parentFeatureAllowed(parentId, "PAIRING")) return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
+            if (!parentFeatureAllowed(parentId, "MULTIPLE_KIDS_MANAGEMENT")) {
+                val existingKids = familyDb.connection.use { db ->
+                    db.prepareStatement("""SELECT count(*) FROM device_bindings
+                        WHERE parent_device_id=? AND revoked_at IS NULL""").use { p ->
+                        p.setObject(1,parentId); p.executeQuery().use { r -> r.next(); r.getInt(1) }
+                    }
+                }
+                if (existingKids > 0) return@post call.familyFail("MULTIPLE_KIDS_MANAGEMENT_DISABLED", HttpStatusCode.Forbidden)
+            }
             val req = runCatching { call.receive<PairingOtpRequest>() }.getOrNull()
                 ?: return@post call.familyFail("OTP_INVALID", HttpStatusCode.Forbidden)
             if (!req.otp.matches(Regex("[0-9]{6}"))) return@post call.familyFail("OTP_INVALID", HttpStatusCode.Forbidden)
@@ -399,8 +408,7 @@ fun Route.familyApiRoutes() {
 
         get("/parent/devices") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            if (!parentFeatureAllowed(parentId, "DEVICE_MANAGEMENT") ||
-                !parentFeatureAllowed(parentId, "MULTIPLE_KIDS_MANAGEMENT"))
+            if (!parentFeatureAllowed(parentId, "DEVICE_MANAGEMENT"))
                 return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val devices = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT b.kids_device_id,p.public_code,s.name,
