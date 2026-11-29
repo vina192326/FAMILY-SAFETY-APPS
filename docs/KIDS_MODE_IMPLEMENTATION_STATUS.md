@@ -62,3 +62,10 @@ The list is 20 tracked permission states, not 20 permissions that should all be 
 
 ## Safety boundary
 This app does not implement covert Accessibility clicks/swipes, hidden camera/microphone capture, SMS or call-log scraping, arbitrary remote phone calls, silent DND/volume override, or silent full-device lock. Android permissions are granted only on the Kids device by the person using it. Any later remote command must be visible, consent-based, authenticated, limited to the linked device and auditable.
+
+
+## Latest verification update — 2026-11-29
+- React/Vite Kids Mode preview build passed in GitHub Actions run 46236571131.
+- Android debug APK assembly passed in run 46236217418, but the hosted x86_64 emulator did not finish booting within 300 seconds; the UiAutomator test did not start and APK artifact upload was skipped.
+- Android CI now allows 600 seconds for emulator boot (commit 5dff60510f02201beebc10167f8399c4a2556b96). Verification run 46236930777 is queued; no emulator test result or APK artifact is claimed until that run completes.
+- The web preview is not a production-connected Android app. Payment gateway credentials, a deployed HTTPS backend, PostgreSQL production configuration and push credentials remain external release gates.
