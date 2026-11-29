@@ -340,6 +340,11 @@ fun Route.familyApiRoutes() {
                     val duration = c.prepareStatement("SELECT duration_value,duration_unit FROM subscription_plans WHERE id=? AND active=true").use { p ->
                         p.setObject(1, order[4]); p.executeQuery().use { r -> if (r.next()) r.getInt(1) to r.getString(2) else null }
                     } ?: throw IllegalStateException("PLAN_UNAVAILABLE")
+                    val previousPermitId = c.prepareStatement("""SELECT permit_id FROM device_bindings
+                        WHERE kids_device_id=? AND parent_device_id=? AND revoked_at IS NULL FOR UPDATE""").use { p ->
+                        p.setObject(1, order[3]); p.setObject(2, parentId)
+                        p.executeQuery().use { r -> if (r.next()) r.getObject(1, UUID::class.java) else null }
+                    }
                     val now = Instant.now()
                     val expiry = when (duration.second) {
                         "MINUTES" -> now.plusSeconds(duration.first * 60L)
@@ -358,6 +363,12 @@ fun Route.familyApiRoutes() {
                         p.setObject(1, permitId); p.setString(2, permitCode); p.setObject(3, order[3]); p.setObject(4, parentId)
                         p.setObject(5, order[4]); p.setObject(6, orderId)
                         p.setObject(7, OffsetDateTime.ofInstant(now, ZoneOffset.UTC)); p.setObject(8, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
+                    }
+                    if (previousPermitId != null) {
+                        c.prepareStatement("""INSERT INTO permit_renewal_history(previous_permit_id,replacement_permit_id,payment_order_id)
+                            VALUES(?,?,?)""").use { p ->
+                            p.setObject(1, previousPermitId); p.setObject(2, permitId); p.setObject(3, orderId); p.executeUpdate()
+                        }
                     }
                     c.prepareStatement("""INSERT INTO device_bindings(kids_device_id,parent_device_id,permit_id)
                         VALUES(?,?,?) ON CONFLICT(kids_device_id,parent_device_id) DO UPDATE
