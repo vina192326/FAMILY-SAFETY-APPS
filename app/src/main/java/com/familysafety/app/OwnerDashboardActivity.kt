@@ -349,7 +349,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         items((0 until kidsDeviceRows.length()).toList()) { index ->
                             val device = kidsDeviceRows.optJSONObject(index) ?: org.json.JSONObject()
                             val kidsId = device.optString("kidsDeviceId")
-                            val available = listOf("LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS")
+                            val available = listOf("LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","BACKGROUND_SYNC")
                             val featuresJson = device.optJSONArray("enabledFeatures") ?: JSONArray()
                             val selectedDeviceFeatures = remember(kidsId, featuresJson.toString()) {
                                 mutableStateListOf<String>().apply { for (i in 0 until featuresJson.length()) add(featuresJson.optString(i)) }
