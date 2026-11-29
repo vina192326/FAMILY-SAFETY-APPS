@@ -15,8 +15,15 @@ android {
         versionName = "1.0.0"
         val configuredApi = providers.gradleProperty("FAMILY_API_BASE_URL")
             .orElse(providers.environmentVariable("FAMILY_API_BASE_URL"))
-            .orElse("https://api.example.invalid").get()
-        buildConfigField("String", "API_BASE_URL", "\"${configuredApi}\"")
+            .orElse("https://api.example.invalid").get().trimEnd('/')
+        val releaseRequested = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+        if (releaseRequested) {
+            require(configuredApi.startsWith("https://") && !configuredApi.contains(".invalid")) {
+                "Release builds require a real HTTPS FAMILY_API_BASE_URL via -PFAMILY_API_BASE_URL or environment"
+            }
+        }
+        val escapedApi = configuredApi.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "API_BASE_URL", "\"\${escapedApi}\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
