@@ -338,12 +338,17 @@ private fun DetailPage(page: String, onBack: () -> Unit, api: ParentApi, selecte
     var createdOrder by remember { mutableStateOf<JSONObject?>(null) }
     var records by remember { mutableStateOf(JSONArray()) }
     var permissionRows by remember { mutableStateOf(JSONArray()) }
+    var accessGrantRows by remember { mutableStateOf(JSONArray()) }
     var telemetry by remember { mutableStateOf<JSONObject?>(null) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("This section is ready for its authenticated service integration.") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     LaunchedEffect(activePage, selectedDevice) {
+        if (activePage == "Child Profile" && selectedDevice.isNotBlank()) {
+            runCatching { accessGrantRows = api.accessGrants(selectedDevice) }
+                .onFailure { message = it.message ?: "Access requests unavailable" }
+        }
         if (activePage == "Live Family Data" && selectedDevice.isNotBlank()) {
             while (true) {
                 runCatching { telemetry = api.liveTelemetry(selectedDevice) }
@@ -365,6 +370,38 @@ Use the linked-device data reported by the Kids app. Permissions are requested o
                 item { Button(onClick = { activePage = "Live Family Data" }) { Text("Open Live Family Data") } }
                 item { OutlinedButton(onClick = { activePage = "Android Permission Health" }) { Text("Open Permission Centre") } }
                 item { OutlinedButton(onClick = { activePage = "History" }) { Text("Open History & Reports") } }
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Kids access requests", fontWeight = FontWeight.Bold, color = Ink)
+                        TextButton(onClick = { scope.launch { runCatching { accessGrantRows = api.accessGrants(selectedDevice) }.onFailure { message = it.message ?: "Refresh failed" } } }) { Text("Refresh") }
+                    }
+                }
+                if (accessGrantRows.length() == 0) item { Text("No access requests have been submitted by this Kids device.", color = Muted, fontSize = 12.sp) }
+                items((0 until accessGrantRows.length()).toList()) { index ->
+                    val grant = accessGrantRows.optJSONObject(index) ?: JSONObject()
+                    val capability = grant.optString("capability")
+                    val grantState = grant.optString("state")
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(capability.replace('_', ' '), color = Ink, fontWeight = FontWeight.Bold)
+                            Text("Status: $grantState • Duration: ${grant.optString("durationCode")}", color = Muted, fontSize = 12.sp)
+                            Text("Expiry: ${grant.optString("expiresAt", "No scheduled expiry")}", color = Muted, fontSize = 11.sp)
+                            if (grantState == "PENDING_GUARDIAN") {
+                                Button(onClick = {
+                                    scope.launch {
+                                        loading = true
+                                        runCatching {
+                                            api.approveAccessGrant(selectedDevice, capability)
+                                            accessGrantRows = api.accessGrants(selectedDevice)
+                                            message = "Access approved. Kids device must still have the required Android permission and choose Start."
+                                        }.onFailure { message = it.message ?: "Approval failed" }
+                                        loading = false
+                                    }
+                                }, enabled = !loading) { Text(if (loading) "Approving…" else "Approve this access") }
+                            }
+                        }
+                    }
+                }
             }
             "Pair Device" -> {
                 item { Text("Enter the 6-digit OTP shown in the Kids app. Plans are shown only after server verification.", color = Muted) }
