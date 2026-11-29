@@ -179,7 +179,7 @@ fun Route.kidsAccessRoutes() {
             val allowed = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT 1 FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                     WHERE b.kids_device_id=? AND b.parent_device_id=? AND b.revoked_at IS NULL
-                    AND p.revoked_at IS NULL AND p.expires_at>now()""").use { p ->
+                    AND p.revoked_at IS NULL AND (p.is_lifetime OR p.expires_at>now())""").use { p ->
                     p.setObject(1,kidsId); p.setObject(2,parentId); p.executeQuery().use { it.next() }
                 }
             }
@@ -219,7 +219,7 @@ fun Route.kidsAccessRoutes() {
                         WHERE g.kids_device_id=? AND g.capability=? AND g.grant_state='PENDING_GUARDIAN'
                           AND (g.expires_at IS NULL OR g.expires_at>now())
                           AND b.kids_device_id=g.kids_device_id AND b.parent_device_id=?
-                          AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND p.expires_at>now()
+                          AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND (p.is_lifetime OR p.expires_at>now())
                     """.trimIndent()).use { p ->
                         p.setObject(1,kidsId); p.setString(2,capability); p.setObject(3,parentId); p.executeUpdate()
                     }
