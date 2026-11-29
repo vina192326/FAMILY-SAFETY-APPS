@@ -67,7 +67,8 @@ internal object KidsAccessGrantStore {
         if (p.getBoolean("${capability}_pending", false) || !p.getBoolean("${capability}_enabled", false)) return false
         val expiry = p.getLong("${capability}_expires_at", 0L)
         if (expiry > 0L && System.currentTimeMillis() >= expiry) {
-            p.edit().putBoolean("${capability}_enabled", false).putBoolean("${capability}_expired", true).apply()
+            p.edit().putBoolean("${capability}_enabled", false).putBoolean("${capability}_expired", true)
+                .putString("${capability}_state", "EXPIRED").apply()
             return false
         }
         return true
@@ -77,7 +78,19 @@ internal object KidsAccessGrantStore {
         prefs(context).getBoolean("${capability}_pending", false)
 
     fun setPending(context: Context, capability: String, pending: Boolean) {
-        prefs(context).edit().putBoolean("${capability}_pending", pending).apply()
+        prefs(context).edit().putBoolean("${capability}_pending", pending)
+            .putString("${capability}_state", if (pending) "PENDING_GUARDIAN" else "STOPPED").apply()
+    }
+
+    fun statusLabel(context: Context, capability: String): String {
+        val state = prefs(context).getString("${capability}_state", "STOPPED") ?: "STOPPED"
+        return when (state) {
+            "ACTIVE" -> "ON"
+            "PENDING_GUARDIAN" -> "WAITING FOR PARENT APPROVAL"
+            "EXPIRED" -> "EXPIRED"
+            "REVOKED" -> "REVOKED"
+            else -> "STOPPED"
+        }
     }
 
     fun durationLabel(context: Context, capability: String): String = duration(context, capability).label
@@ -116,7 +129,8 @@ internal object KidsAccessGrantStore {
         }
         p.edit().putBoolean("${capability}_enabled", enabled)
             .putBoolean("${capability}_pending", false)
-            .putBoolean("${capability}_expired", false).apply()
+            .putBoolean("${capability}_expired", false)
+            .putString("${capability}_state", if (enabled) "ACTIVE" else "STOPPED").apply()
     }
 
     fun expiryLabel(context: Context, capability: String): String {
@@ -133,10 +147,14 @@ internal object KidsAccessGrantStore {
             if (capability.isBlank() || durations.none { it.code == code }) continue
             setDuration(context, capability, code)
             setServerExpiry(context, capability, row.optString("expiresAt").takeUnless { it == "null" || it.isBlank() })
-            when (row.optString("state")) {
+            val serverState = row.optString("state")
+            when (serverState) {
                 "ACTIVE" -> setEnabled(context, capability, true)
                 "PENDING_GUARDIAN" -> { setEnabled(context, capability, false); setPending(context, capability, true) }
-                else -> setEnabled(context, capability, false)
+                else -> {
+                    setEnabled(context, capability, false)
+                    prefs(context).edit().putString("${capability}_state", serverState).apply()
+                }
             }
         }
     }
@@ -198,7 +216,7 @@ internal fun KidsAccessControlPanel(
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(capability.title, style = MaterialTheme.typography.titleMedium)
                     Text(capability.detail, style = MaterialTheme.typography.bodySmall)
-                    Text("Status: ${when { enabled -> "ON"; waiting -> "WAITING FOR PARENT APPROVAL"; else -> "STOPPED" }} • Duration: $duration")
+                    Text("Status: ${KidsAccessGrantStore.statusLabel(context, capability.key)} • Duration: $duration")
                     Text("Expiry: ${KidsAccessGrantStore.expiryLabel(context, capability.key)}", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { menuOpen = true }) { Text("Change duration") }
