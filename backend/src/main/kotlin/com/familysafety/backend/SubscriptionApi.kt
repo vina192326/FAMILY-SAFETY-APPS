@@ -9,6 +9,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -79,7 +80,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
                     VALUES(?,?,?,'INR',?,?,?,?::jsonb,?,true)""").use { p ->
                     p.setObject(1,id); p.setString(2,req.name.trim()); p.setLong(3,req.amountPaise)
                     p.setInt(4,req.durationValue); p.setString(5,unit); p.setInt(6,req.historyDays)
-                    p.setString(7,req.capabilities.distinct().joinToString(prefix="[", postfix="]") { "\"" + it.replace("\\","\\\\").replace("\"","\\\"") + "\"" })
+                    p.setString(7,Json.encodeToString(req.capabilities.distinct()))
                     p.setBoolean(8,req.isPublic); p.executeUpdate()
                 }
             }
@@ -99,6 +100,14 @@ fun Route.subscriptionAndLifetimeRoutes() {
                     p.executeQuery().use { r -> if (r.next()) r.getObject(1,UUID::class.java) else null }
                 }
             } ?: return@post call.familyFail("PAIRING_SESSION_INVALID", HttpStatusCode.Forbidden)
+            val existingLifetime = familyDb.connection.use { c ->
+                c.prepareStatement("""SELECT 1 FROM device_bindings b JOIN permits p ON p.id=b.permit_id
+                    WHERE b.parent_device_id=? AND b.kids_device_id=? AND b.revoked_at IS NULL
+                      AND p.revoked_at IS NULL AND p.is_lifetime=true""").use { p ->
+                    p.setObject(1,parentId); p.setObject(2,kidsId); p.executeQuery().use { it.next() }
+                }
+            }
+            if (existingLifetime) return@post call.familyFail("LIFETIME_ALREADY_ACTIVE", HttpStatusCode.Conflict)
             val requestId = UUID.randomUUID()
             val status = familyDb.connection.use { c ->
                 c.prepareStatement("""INSERT INTO lifetime_access_requests(id,parent_device_id,kids_device_id,pairing_session_id)
