@@ -356,7 +356,9 @@ fun Route.familyApiRoutes() {
                         p.setObject(5, order[4]); p.setObject(6, orderId)
                         p.setObject(7, OffsetDateTime.ofInstant(now, ZoneOffset.UTC)); p.setObject(8, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
                     }
-                    c.prepareStatement("INSERT INTO device_bindings(kids_device_id,parent_device_id,permit_id) VALUES(?,?,?)").use { p ->
+                    c.prepareStatement("""INSERT INTO device_bindings(kids_device_id,parent_device_id,permit_id)
+                        VALUES(?,?,?) ON CONFLICT(kids_device_id,parent_device_id) DO UPDATE
+                        SET permit_id=EXCLUDED.permit_id,bound_at=now(),revoked_at=NULL""").use { p ->
                         p.setObject(1, order[3]); p.setObject(2, parentId); p.setObject(3, permitId); p.executeUpdate()
                     }
                     c.commit()
