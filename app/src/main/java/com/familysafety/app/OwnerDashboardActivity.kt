@@ -92,6 +92,16 @@ private fun OwnerDashboard(api: OwnerApi) {
                         }) { Text("Create paid plan") }
                     }
                     item { Text("Configured plans: ${plans.length()}") }
+                    items((0 until plans.length()).toList()) { index ->
+                        val plan = plans.optJSONObject(index) ?: org.json.JSONObject()
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(plan.optString("name"), style = MaterialTheme.typography.titleMedium)
+                                Text("₹${plan.optLong("amountPaise") / 100.0} • ${plan.optInt("durationValue")} ${plan.optString("durationUnit")}", style = MaterialTheme.typography.bodySmall)
+                                Text(if (plan.optBoolean("active") && plan.optBoolean("isPublic")) "PUBLIC • ACTIVE" else "HIDDEN / INACTIVE", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
                     item { Divider() }
                     item { Text("Lifetime access requests", style = MaterialTheme.typography.titleLarge) }
                     if (requests.length() == 0) item { Text("No pending Lifetime requests.") }
