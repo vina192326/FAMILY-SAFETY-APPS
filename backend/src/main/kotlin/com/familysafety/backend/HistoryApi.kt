@@ -169,6 +169,8 @@ fun Route.historyApiRoutes() {
                 return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
+            if (!parentKidsDeviceAllowed(parentId, kidsId, "LOCATION_HISTORY"))
+                return@get call.familyFail("DEVICE_ACCESS_DISABLED", HttpStatusCode.Forbidden)
             val records = runCatching {
                 familyDb.connection.use { c ->
                     c.autoCommit = false
