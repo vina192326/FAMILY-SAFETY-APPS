@@ -439,7 +439,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 }
                             }) { Text("Confirm Block") } },
                             dismissButton = { TextButton(onClick = { confirmDeleteParent = "" }) { Text("Cancel") } })
-                    }
                     } }
                     item { if (confirmDeleteParent.startsWith("DELETE:")) {
                         val target = confirmDeleteParent.removePrefix("DELETE:")
@@ -460,7 +459,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 }
                             }) { Text("Delete permanently") } },
                             dismissButton = { TextButton(onClick = { confirmDeleteParent = "" }) { Text("Cancel") } })
-                    }
                     } }
                     item { Text("Owner Action History", style = MaterialTheme.typography.titleMedium) }
                     if (auditRows.length() == 0) item { Text("No Owner access actions recorded yet.", style = MaterialTheme.typography.bodySmall) }
