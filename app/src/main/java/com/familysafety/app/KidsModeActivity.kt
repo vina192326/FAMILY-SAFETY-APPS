@@ -470,18 +470,22 @@ private fun KidsModeScreen(api: KidsApi) {
                     item { Card { Column(Modifier.padding(16.dp)) { Text("Setup review complete", fontWeight = FontWeight.Bold); Text("You can revisit Android Settings at any time. Only enabled and supported permissions are reported to the linked Parent.") } } }
                 }
                 item {
-                    KidsAccessControlPanel(context, api) { enabled ->
+                    KidsAccessControlPanel(context, api) { requestedEnabled ->
                         val locationOrHistoryActive = KidsAccessGrantStore.active(context, "LOCATION") ||
                             KidsAccessGrantStore.active(context, "LOCATION_HISTORY")
-                        if (!enabled) {
-                            if (!locationOrHistoryActive) context.stopService(Intent(context, KidsLocationShareService::class.java))
-                            message = if (locationOrHistoryActive) "One location feature stopped; the other approved location feature remains active. Pairing is unchanged."
-                                else "Location collection stopped. Parent–Kids pairing remains linked."
-                        } else if (!permissionGranted(context, "LOCATION_FOREGROUND")) {
-                            message = "Android location permission is not granted. Sharing remains stopped; grant it on this Kids device first."
-                        } else {
+                        val osLocationReady = permissionGranted(context, "LOCATION_FOREGROUND")
+                        val shouldRun = locationOrHistoryActive && osLocationReady
+                        if (!shouldRun) {
+                            context.stopService(Intent(context, KidsLocationShareService::class.java))
+                            message = if (!osLocationReady && locationOrHistoryActive)
+                                "Android location access was revoked or is missing. Location service is paused; pairing remains connected."
+                            else "Location collection stopped. Parent–Kids pairing remains linked."
+                        } else if (requestedEnabled || locationOrHistoryActive) {
                             runCatching { context.startForegroundService(Intent(context, KidsLocationShareService::class.java)) }
-                                .onSuccess { message = "Approved location feature started with a visible Android notification. Pairing remains linked." }
+                                .onSuccess {
+                                    message = if (!requestedEnabled) "Another approved location feature remains active. Pairing is unchanged."
+                                        else "Approved location feature started with a visible Android notification. Pairing remains linked."
+                                }
                                 .onFailure { message = "Unable to start location service: ${it.message}" }
                         }
                     }
