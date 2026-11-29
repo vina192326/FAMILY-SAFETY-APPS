@@ -63,10 +63,14 @@ class OwnerApi(context: Context) {
         JSONObject(request("/v1/private/parent-access/$parentDeviceId/kids/$kidsDeviceId", "PUT",
             JSONObject().put("deviceStatus", deviceStatus).put("enabledFeatures", enabledFeatures).put("note", note)))
     suspend fun updateParentAccess(parentDeviceId: String, accountStatus: String, enabledFeatures: JSONArray,
-                                   note: String = "", confirmed: Boolean = false): JSONObject =
-        JSONObject(request("/v1/private/parent-access/$parentDeviceId", "PUT",
-            JSONObject().put("accountStatus", accountStatus).put("enabledFeatures", enabledFeatures)
-                .put("note", note).put("confirmed", confirmed)))
+                                   note: String = "", confirmed: Boolean = false, displayName: String? = null,
+                                   temporaryDisableMinutes: Int? = null): JSONObject {
+        val body = JSONObject().put("accountStatus", accountStatus).put("enabledFeatures", enabledFeatures)
+            .put("note", note).put("confirmed", confirmed)
+        if (displayName != null) body.put("displayName", displayName)
+        if (temporaryDisableMinutes != null) body.put("temporaryDisableMinutes", temporaryDisableMinutes)
+        return JSONObject(request("/v1/private/parent-access/$parentDeviceId", "PUT", body))
+    }
     suspend fun deleteParentAccess(parentDeviceId: String): JSONObject =
         JSONObject(request("/v1/private/parent-access/$parentDeviceId?confirm=true", "DELETE"))
     suspend fun parentAccessAudit(parentDeviceId: String? = null): JSONArray {
