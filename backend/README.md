@@ -4,7 +4,7 @@ Requires JDK 17+, PostgreSQL 14+, and real Razorpay credentials for paid flows.
 
 ## Database setup
 
-Flyway migrations V001–V012 are packaged under `src/main/resources/db/migration/` and run automatically at backend startup before API routes are served. Flyway records applied versions in `flyway_schema_history`, validates migration checksums, and stops startup if a migration fails. Back up the production database before deploying a migration-changing release. The original SQL files remain in `db/migration/` as the source audit trail. Add subscription plans explicitly; no plan prices have been invented. Amounts are in paise; duration units are MINUTES, HOURS, DAYS, MONTHS or YEARS; `capabilities` is a JSON array.
+Flyway migrations V001–V014 are packaged under `src/main/resources/db/migration/` and run automatically at backend startup before API routes are served. Flyway records applied versions in `flyway_schema_history`, validates migration checksums, and stops startup if a migration fails. Back up the production database before deploying a migration-changing release. The original SQL files remain in `db/migration/` as the source audit trail. Add subscription plans explicitly; no plan prices have been invented. Amounts are in paise; duration units are MINUTES, HOURS, DAYS, MONTHS or YEARS; `capabilities` is a JSON array.
 
 ## Run
 
@@ -58,6 +58,6 @@ Configure `RAZORPAY_WEBHOOK_SECRET` in the deployment secret manager and registe
 - Media binary/object-storage integration; current history API stores encrypted JSON payload/metadata, not large photo/video binary objects.
 - Owner UI and authenticated Owner dashboard routes.
 - Subscription-plan administration/seed data and payment live-credential setup.
-- Integration tests against Razorpay sandbox, FCM push delivery for SOS events, and full security review. Flyway migration execution is now automatic and is exercised against PostgreSQL in GitHub Actions.
+- Integration tests against Razorpay sandbox, FCM push delivery for SOS events, and full security review. Flyway migration execution is automatic and exercised against PostgreSQL in GitHub Actions. Offline history retention can be set to 24, 48, 72 or 168 hours (1, 2, 3 or 7 days).
 
 Never expose this service publicly until HTTPS, gateway webhook handling, deployment secret management, monitoring and end-to-end tests are complete. UPI intent return values, screenshots, local flags and manually entered UTRs are never proof of payment.
