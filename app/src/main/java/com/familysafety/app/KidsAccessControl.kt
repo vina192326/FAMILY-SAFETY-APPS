@@ -219,7 +219,7 @@ internal fun KidsAccessControlPanel(
                                                 KidsAccessGrantStore.setPending(context, capability.key, true)
                                                 if (capability.key == "LOCATION" || capability.key == "LOCATION_HISTORY") onLocationChanged(false)
                                                 feedback = "Waiting for Parent approval. Pairing remains connected."
-                                            } else feedback = "Duration saved. Device pairing remains unchanged."
+                                            } else if (result.optString("status") == "QUEUED") { feedback = "Duration change saved securely offline; server update will retry when connected." } else feedback = "Duration saved. Device pairing remains unchanged."
                                             revision++
                                         }.onFailure { feedback = "Saved locally. Server sync will retry when the app reconnects." }
                                     }
@@ -229,11 +229,12 @@ internal fun KidsAccessControlPanel(
                         Button(onClick = {
                             if (enabled || waiting) {
                                 KidsAccessGrantStore.setEnabled(context, capability.key, false)
+                                KidsPendingSyncStore.discardForCapability(context, capability.key)
                                 if (capability.key == "LOCATION" || capability.key == "LOCATION_HISTORY") onLocationChanged(false)
                                 revision++
                                 scope.launch {
                                     runCatching { api.changeAccessGrant(capability.key, KidsAccessGrantStore.durationCode(context, capability.key), "STOP") }
-                                        .onSuccess { feedback = "Sharing stopped. Device pairing and Permit were not changed." }
+                                        .onSuccess { result -> feedback = if (result.optString("status") == "QUEUED") "Stopped on this Kids device. Server Stop is queued securely until the internet returns; pairing is unchanged." else "Sharing stopped. Device pairing and Permit were not changed." }
                                         .onFailure { feedback = "Stopped locally. Server will enforce the stop when the app reconnects." }
                                 }
                             } else pending = capability.key
