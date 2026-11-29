@@ -14,7 +14,8 @@ All endpoints are versioned under `/v1`. Production traffic requires HTTPS.
 
 ## Payment and Permit
 - `POST /v1/parent/payments/verify` — accepts gateway order/payment IDs and gateway signature. Server verifies signature and independently checks the gateway payment record. Client assertion alone is ignored.
-- Webhook callback processing is not implemented yet. Payment verification currently uses a server-verified Razorpay signature plus an independent server-to-server payment lookup.
+- `POST /v1/webhooks/razorpay` — provider callback for `payment.captured`, verified with `X-Razorpay-Signature` HMAC over the exact raw body and required `X-Razorpay-Event-Id`. It validates order, payment status, amount and currency; an atomic event ledger prevents duplicate Permit issuance. Configure `RAZORPAY_WEBHOOK_SECRET` in the deployment secret manager.
+- Payment verification also remains available through the authenticated server-side signature check and independent Razorpay payment lookup. A webhook arriving after verification of the same payment is handled idempotently.
 - A successful verification transaction creates one Permit and one binding. Unique constraints prevent one Permit from binding to multiple Kids devices.
 - `GET /v1/parent/devices` — lists devices and Permit/binding status for this Parent installation.
 - `GET /v1/parent/purchases` — returns payment and Permit history.
