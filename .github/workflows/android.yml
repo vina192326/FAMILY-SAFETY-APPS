@@ -1,20 +1,6 @@
-name: Android app build
+name: Android app build (manual)
 
 on:
-  push:
-    paths:
-      - "app/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/android.yml"
-  pull_request:
-    paths:
-      - "app/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 jobs:
