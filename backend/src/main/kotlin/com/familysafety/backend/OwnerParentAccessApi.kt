@@ -102,13 +102,14 @@ fun Route.ownerParentAccessRoutes() {
                       '["PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC"]'::jsonb)::text,
                     a.note,
                     COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                        'kidsDeviceId',b.kids_device_id,'permitStatus',
+                        'kidsDeviceId',b.kids_device_id,'deviceStatus',COALESCE(x.device_status,'ACTIVE'),'permitStatus',
                         CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL THEN 'REVOKED'
                              WHEN NOT p.is_lifetime AND p.expires_at<=now() THEN 'EXPIRED' ELSE 'ACTIVE' END,
                         'planName',sp.name,'expiresAt',CASE WHEN p.is_lifetime THEN 'NEVER' ELSE p.expires_at::text END
                     ) ORDER BY b.bound_at DESC)
                     FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                     JOIN subscription_plans sp ON sp.id=p.plan_id
+                    LEFT JOIN parent_kids_device_controls x ON x.parent_device_id=b.parent_device_id AND x.kids_device_id=b.kids_device_id
                     WHERE b.parent_device_id=d.id),'[]'::jsonb)::text,
                     COALESCE((SELECT sp.name FROM permits p JOIN subscription_plans sp ON sp.id=p.plan_id
                         WHERE p.parent_device_id=d.id ORDER BY p.created_at DESC LIMIT 1),'NONE'),
