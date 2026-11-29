@@ -56,6 +56,8 @@ jobs:
           done
           curl --fail http://127.0.0.1:8080/health
           PGPASSWORD="$DATABASE_PASSWORD" psql -h 127.0.0.1 -U "$DATABASE_USER" -d familysafety -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank;"
+          applied="$(PGPASSWORD="$DATABASE_PASSWORD" psql -h 127.0.0.1 -U "$DATABASE_USER" -d familysafety -Atc "SELECT count(*) FROM flyway_schema_history WHERE success AND version IS NOT NULL;")"
+          test "$applied" = "12"
         env:
           DATABASE_URL: jdbc:postgresql://localhost:5432/familysafety
           DATABASE_USER: familysafety
