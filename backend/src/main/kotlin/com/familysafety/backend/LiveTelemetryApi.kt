@@ -119,6 +119,8 @@ fun Route.liveTelemetryRoutes() {
                 return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
+            if (!parentKidsDeviceAllowed(parentId, kidsId, "LIVE_LOCATION"))
+                return@get call.familyFail("DEVICE_ACCESS_DISABLED", HttpStatusCode.Forbidden)
             val row = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT t.captured_at,t.payload_iv,t.payload_ciphertext FROM kids_live_telemetry t
                     JOIN device_bindings b ON b.kids_device_id=t.kids_device_id AND b.parent_device_id=t.parent_device_id
