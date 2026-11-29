@@ -206,17 +206,34 @@ fun Route.kidsAccessRoutes() {
                 ?: return@post call.familyFail("CAPABILITY_REQUIRED")
             if (capability !in guardianApprovalCapabilities) return@post call.familyFail("GUARDIAN_APPROVAL_NOT_REQUIRED")
             val updated = familyDb.connection.use { c ->
-                c.prepareStatement("""
-                    UPDATE kids_access_grants g SET guardian_approved_at=now(),
-                      grant_state=CASE WHEN g.expires_at IS NOT NULL AND g.expires_at<=now() THEN 'EXPIRED' ELSE 'ACTIVE' END,
-                      granted_at=COALESCE(g.granted_at,now()),updated_at=now(),version=g.version+1
-                    FROM device_bindings b JOIN permits p ON p.id=b.permit_id
-                    WHERE g.kids_device_id=? AND g.capability=? AND g.grant_state='PENDING_GUARDIAN'
-                      AND b.kids_device_id=g.kids_device_id AND b.parent_device_id=?
-                      AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND p.expires_at>now()
-                """.trimIndent()).use { p ->
-                    p.setObject(1,kidsId); p.setString(2,capability); p.setObject(3,parentId); p.executeUpdate()
-                }
+                c.autoCommit = false
+                try {
+                    val count = c.prepareStatement("""
+                        UPDATE kids_access_grants g SET guardian_approved_at=now(),grant_state='ACTIVE',
+                          granted_at=COALESCE(g.granted_at,now()),updated_at=now(),version=g.version+1
+                        FROM device_bindings b JOIN permits p ON p.id=b.permit_id
+                        WHERE g.kids_device_id=? AND g.capability=? AND g.grant_state='PENDING_GUARDIAN'
+                          AND (g.expires_at IS NULL OR g.expires_at>now())
+                          AND b.kids_device_id=g.kids_device_id AND b.parent_device_id=?
+                          AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND p.expires_at>now()
+                    """.trimIndent()).use { p ->
+                        p.setObject(1,kidsId); p.setString(2,capability); p.setObject(3,parentId); p.executeUpdate()
+                    }
+                    if (count > 0) {
+                        val duration = c.prepareStatement("SELECT duration_code,grant_state FROM kids_access_grants WHERE kids_device_id=? AND capability=?").use { p ->
+                            p.setObject(1,kidsId); p.setString(2,capability)
+                            p.executeQuery().use { r -> check(r.next()); r.getString(1) to r.getString(2) }
+                        }
+                        c.prepareStatement("""INSERT INTO kids_access_grant_audit
+                            (kids_device_id,capability,actor_device_id,actor_role,action,duration_code,resulting_state)
+                            VALUES(?,?,?,'PARENT','APPROVE',?,?)""").use { p ->
+                            p.setObject(1,kidsId); p.setString(2,capability); p.setObject(3,parentId)
+                            p.setString(4,duration.first); p.setString(5,duration.second); p.executeUpdate()
+                        }
+                    }
+                    c.commit()
+                    count
+                } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
             }
             if (updated == 0) return@post call.familyFail("APPROVAL_NOT_AVAILABLE", HttpStatusCode.Conflict)
             call.respond(mapOf("status" to "APPROVED", "capability" to capability))
