@@ -180,6 +180,13 @@ internal fun KidsAccessControlPanel(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Access & Sharing Duration", style = MaterialTheme.typography.titleLarge)
         Text("Choose how long each item can be shared. Lifetime can be changed to a shorter period at any time. Stop does not unlink your Parent device.")
+        OutlinedButton(onClick = {
+            scope.launch {
+                runCatching { KidsAccessGrantStore.applyServerSnapshot(context, api.accessGrants()) }
+                    .onSuccess { feedback = "Parent approval and server access status refreshed."; revision++ }
+                    .onFailure { feedback = "Unable to refresh approval status while offline." }
+            }
+        }) { Text("Refresh Parent approval status") }
         capabilities.forEach { capability ->
             val enabled = KidsAccessGrantStore.active(context, capability.key)
             val waiting = KidsAccessGrantStore.pending(context, capability.key)
