@@ -665,14 +665,14 @@ Renewal: ${permit.optString("renewalLabel")}""")
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                     }.getOrNull()
                 }
-                item { StatusCard("Owner payment details • \${paymentReceiving.optString("displayName")}",
+                item { StatusCard("Owner payment details • ${paymentReceiving.optString("displayName")}",
                     "Method: $method\nOnly the currently active Owner payment method is shown here. Verify the recipient details before transferring.") }
                 if (method == "QR_CODE" && qrBitmap != null) item {
                     Image(bitmap = qrBitmap, contentDescription = "Owner payment QR code",
                         modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp))
                 }
                 items(details.keys().asSequence().toList()) { key ->
-                    Text("$key: \${details.optString(key)}", color = Ink, fontSize = 13.sp)
+                    Text("$key: ${details.optString(key)}", color = Ink, fontSize = 13.sp)
                 }
                 item { OutlinedTextField(transactionId, { transactionId = it.take(160) },
                     Modifier.fillMaxWidth(), label = { Text("UPI / Bank Transaction ID or UTR") }, singleLine = true) }
@@ -682,7 +682,7 @@ Renewal: ${permit.optString("renewalLabel")}""")
                         loading = true
                         runCatching {
                             val result = api.submitManualPayment(selectedPlanId, pairingSessionId, transactionId.trim())
-                            message = "Payment reference submitted. Status: \${result.optString("status")}. Permit remains pending until Owner approval."
+                            message = "Payment reference submitted. Status: ${result.optString("status")}. Permit remains pending until Owner approval."
                             activePage = "Child Profile"
                         }.onFailure { message = it.message ?: "Transaction submission failed" }
                         loading = false
