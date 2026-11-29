@@ -79,3 +79,9 @@ This app does not implement covert Accessibility clicks/swipes, hidden camera/mi
 - Hardened history listing so records past their server-authoritative `deleteAt` deadline are not returned even if the scheduled purge has not yet run.
 - Added Flyway V014 and backend validation for 24/48/72/168-hour (1/2/3/7-day) offline retention choices; default remains 7 days.
 - Live Razorpay activation remains blocked until the webhook URL is registered in Razorpay and `RAZORPAY_WEBHOOK_SECRET` is configured in the deployment secret manager. No credentials belong in GitHub source or chat.
+
+
+## CI verification follow-up — 2026-11-29
+- Full backend CI run 46237526728 completed successfully: Kotlin build/tests, automatic PostgreSQL application of all 14 Flyway migrations, and Docker image build all passed.
+- Follow-up commit 5d56f2080377318dc4d89f73f817fcf6b59ec18b makes authenticated payment verification idempotent if the Razorpay webhook has already issued the same Permit. Its backend build/tests and 14-migration PostgreSQL verification passed in run 46237706363; Docker image build was still running at the time of this update.
+- Android debug APK assembly continues to pass. The previous hosted emulator run did not produce a completed smoke-test result. CI was changed to use the lighter Android 34 default system image with software acceleration, a 30-minute job limit, and APK artifact upload even if the smoke test fails. New verification run 46237801751 is pending; do not treat the emulator test as passed until it completes.
