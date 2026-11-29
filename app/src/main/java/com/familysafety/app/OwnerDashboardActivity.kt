@@ -24,7 +24,6 @@ class OwnerDashboardActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OwnerDashboard(api: OwnerApi) {
     var loggedIn by remember { mutableStateOf(false) }
@@ -54,8 +53,9 @@ private fun OwnerDashboard(api: OwnerApi) {
     }
 
     MaterialTheme {
-        Scaffold(topBar = { TopAppBar(title = { Text("Owner Console") }) }) { padding ->
+        Scaffold { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { Text("Owner Console", style = MaterialTheme.typography.titleLarge) }
                 if (!loggedIn) {
                     item { Text("Secure Owner access", style = MaterialTheme.typography.titleLarge) }
                     item { OutlinedTextField(userId, { userId = it }, Modifier.fillMaxWidth(), label = { Text("Owner ID (if configured)") }, singleLine = true) }
