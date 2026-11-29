@@ -452,7 +452,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         val target = confirmDeleteParent.removePrefix("DELETE:")
                         AlertDialog(onDismissRequest = { confirmDeleteParent = "" },
                             title = { Text("Permanently delete Parent access?") },
-                            text = { Text("This revokes the Parent login token, device bindings and permits. This action cannot be undone from this screen.") },
+                            text = { Text("This disables Parent login and revokes all linked device permits. Owner can restore the account later, but Kids devices must be paired and permitted again.") },
                             confirmButton = { TextButton(onClick = {
                                 confirmDeleteParent = ""
                                 scope.launch {
