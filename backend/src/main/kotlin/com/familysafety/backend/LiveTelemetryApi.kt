@@ -74,8 +74,12 @@ fun Route.liveTelemetryRoutes() {
             val needsDeviceStatus = payload.containsKey("batteryPercent") || payload.containsKey("charging") || payload.containsKey("networkType") || payload.containsKey("screenState")
             if (needsLocation && "LOCATION" !in activeGrants)
                 return@post call.familyFail("LOCATION_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
+            if (needsLocation && !kidsPermissionIsFreshAndGranted(kidsId, "LOCATION_FOREGROUND"))
+                return@post call.familyFail("ANDROID_LOCATION_PERMISSION_NOT_CONFIRMED", HttpStatusCode.Forbidden)
             if (needsUsage && "APP_USAGE" !in activeGrants)
                 return@post call.familyFail("APP_USAGE_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
+            if (needsUsage && !kidsPermissionIsFreshAndGranted(kidsId, "USAGE_ACCESS"))
+                return@post call.familyFail("ANDROID_USAGE_ACCESS_NOT_CONFIRMED", HttpStatusCode.Forbidden)
             if (needsDeviceStatus && "DEVICE_STATUS" !in activeGrants)
                 return@post call.familyFail("DEVICE_STATUS_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
             val parentId = familyDb.connection.use { c ->
