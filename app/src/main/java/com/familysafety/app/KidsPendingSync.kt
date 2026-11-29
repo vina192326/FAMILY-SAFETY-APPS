@@ -1,6 +1,7 @@
 package com.familysafety.app
 
 import android.content.Context
+import android.content.Intent
 import android.util.Base64
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -159,6 +160,11 @@ internal class KidsPendingSyncWorker(context: Context, params: WorkerParameters)
         val api = KidsApi(context)
         runCatching { api.reconnect() }
         runCatching { KidsAccessGrantStore.applyServerSnapshot(context, api.accessGrants()) }
+        if ((!KidsAccessGrantStore.active(context, "LOCATION") &&
+                !KidsAccessGrantStore.active(context, "LOCATION_HISTORY")) ||
+            !permissionGranted(context, "LOCATION_FOREGROUND")) {
+            context.stopService(Intent(context, KidsLocationShareService::class.java))
+        }
         api.flushPendingSync()
         val snapshot = permissionSnapshot(context)
         runCatching { api.uploadPermissions(snapshot) }
