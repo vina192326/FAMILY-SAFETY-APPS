@@ -165,6 +165,8 @@ fun Route.historyApiRoutes() {
         get("/parent/history") {
             val parentId = call.deviceId("PARENT")
                 ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "LOCATION_HISTORY"))
+                return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
             val records = runCatching {
