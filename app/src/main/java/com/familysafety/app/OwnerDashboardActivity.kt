@@ -474,7 +474,8 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         val audit = auditRows.optJSONObject(index) ?: org.json.JSONObject()
                         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(10.dp)) {
                             Text(audit.optString("action"), style = MaterialTheme.typography.titleSmall)
-                            Text("Parent: ${audit.optString("parentDeviceId")} • Kids: ${audit.optString("kidsDeviceId")}", style = MaterialTheme.typography.bodySmall)
+                            Text("By: ${audit.optString("actor", "OWNER")} • Parent: ${audit.optString("parentDeviceId")} • Kids: ${audit.optString("kidsDeviceId")}", style = MaterialTheme.typography.bodySmall)
+                            Text((audit.optJSONObject("details")?.toString() ?: ""), style = MaterialTheme.typography.bodySmall)
                             Text(audit.optString("createdAt"), style = MaterialTheme.typography.bodySmall)
                         } }
                     }
