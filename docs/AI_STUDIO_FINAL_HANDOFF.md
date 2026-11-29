@@ -79,3 +79,11 @@ The Owner login will not work until a valid BCrypt hash is configured. The app c
 ## Current limitations to disclose
 
 A successful debug APK build alone does not prove that all three modes work end-to-end. A deployed HTTPS API, PostgreSQL, Owner password hash, secret configuration, payment provider setup (if enabled), physical-device tests and release signing are external steps. AI Studio's web preview is not a substitute for those native/device/backend tests.
+
+
+## Owner contact and password setup (verified 2026-11-29)
+
+- The WhatsApp support contact is already seeded by migration `V018__seed_whatsapp_support_contact.sql` as `917091523681` (India country code +91). This is the same contact number supplied by the repository owner. The migration uses `ON CONFLICT DO NOTHING`, so an existing Owner-edited database value is preserved rather than overwritten.
+- The three legacy Owner password hashes from `V003` are explicitly retired by migration `V016`. Do not add a plaintext password or a password hash to Git. Configure a fresh BCrypt hash for the Owner-selected password as the backend deployment secret `OWNER_PASSWORD_HASHES`. The application accepts a comma-separated list of BCrypt hashes and normalizes the `$2y$` prefix.
+- To generate a cost-12 BCrypt hash on a machine with Apache `htpasswd`, run `htpasswd -bnBC 12 '' 'YOUR_NEW_OWNER_PASSWORD' | cut -d: -f2`. Put the resulting hash (not the plaintext password) into the backend host's secret manager under `OWNER_PASSWORD_HASHES`, then restart/redeploy the backend. Avoid shell history when entering a real password; use a secure password manager or an interactive hashing tool.
+- A repository commit cannot configure a not-yet-identified hosting provider's runtime secret or prove that the Owner login works. After deployment, verify sign-in over the real HTTPS API and then rotate the password from Owner settings if needed.
