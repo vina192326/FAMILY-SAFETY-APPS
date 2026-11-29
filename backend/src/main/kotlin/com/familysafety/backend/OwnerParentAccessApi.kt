@@ -23,7 +23,8 @@ private val ownerManagedParentFeatures = setOf(
 data class OwnerParentAccessRequest(
     val accountStatus: String,
     val enabledFeatures: List<String>,
-    val note: String = ""
+    val note: String = "",
+    val confirmed: Boolean = false
 )
 
 internal fun parentFeatureAllowed(parentId: UUID, feature: String): Boolean =
@@ -97,7 +98,8 @@ fun Route.ownerParentAccessRoutes() {
             val status = req.accountStatus.uppercase()
             val features = req.enabledFeatures.distinct()
             if (status !in setOf("ACTIVE","SUSPENDED","BLOCKED","DELETED") ||
-                features.any { it !in ownerManagedParentFeatures } || req.note.length > 240)
+                features.any { it !in ownerManagedParentFeatures } || req.note.length > 240 ||
+                (status in setOf("BLOCKED", "DELETED") && !req.confirmed))
                 return@put call.familyFail("PARENT_ACCESS_REQUEST_INVALID")
             val updated = familyDb.connection.use { c ->
                 c.autoCommit = false
@@ -144,6 +146,8 @@ fun Route.ownerParentAccessRoutes() {
             if (!ownerSessionValid(call)) return@delete call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
             val parentId = call.parameters["parentDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@delete call.familyFail("PARENT_DEVICE_ID_INVALID")
+            if (call.request.queryParameters["confirm"] != "true")
+                return@delete call.familyFail("CONFIRMATION_REQUIRED", HttpStatusCode.Conflict)
             val exists = familyDb.connection.use { c ->
                 c.prepareStatement("""UPDATE app_devices SET token_hash=encode(gen_random_bytes(32),'hex')
                     WHERE id=? AND role='PARENT'""").use { p -> p.setObject(1,parentId); p.executeUpdate() }
