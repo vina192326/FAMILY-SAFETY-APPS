@@ -60,6 +60,9 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var freeKidsId by remember { mutableStateOf("") }
     var freeDurationValue by remember { mutableStateOf("1") }
     var freeDurationUnit by remember { mutableStateOf("HOURS") }
+    var extendPermitId by remember { mutableStateOf("") }
+    var extendDurationValue by remember { mutableStateOf("1") }
+    var extendDurationUnit by remember { mutableStateOf("DAYS") }
     var plans by remember { mutableStateOf(JSONArray()) }
     var whatsapp by remember { mutableStateOf("") }
     var paymentMethod by remember { mutableStateOf("UPI") }
@@ -471,21 +474,75 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             Text("Duration: ${grant.optInt("durationValue")} ${grant.optString("durationUnit")}")
                             Text("Expires: ${grant.optString("expiresAt")}")
                             Text(if (grant.optBoolean("revoked")) "REVOKED" else if (grant.optBoolean("active")) "ACTIVE" else "EXPIRED")
-                            if (!grant.optBoolean("revoked") && grant.optBoolean("active")) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (!grant.optBoolean("revoked") && grant.optBoolean("active")) {
+                                    OutlinedButton(enabled = !busy, onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                api.revokeFreeAccess(grant.optString("permitId"))
+                                                freeGrants = api.freeAccessGrants()
+                                                auditRows = api.parentAccessAudit()
+                                                message = "Free access revoked."
+                                            }.onFailure { message = it.message ?: "Unable to revoke free access" }
+                                            busy = false
+                                        }
+                                    }) { Text("Deactivate / Revoke") }
+                                } else if (grant.optBoolean("revoked")) {
+                                    OutlinedButton(enabled = !busy, onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                api.activateFreeAccess(grant.optString("permitId"))
+                                                freeGrants = api.freeAccessGrants()
+                                                message = "Free access activated again."
+                                            }.onFailure { message = it.message ?: "Permit cannot be reactivated" }
+                                            busy = false
+                                        }
+                                    }) { Text("Activate") }
+                                }
                                 OutlinedButton(enabled = !busy, onClick = {
-                                    scope.launch {
-                                        busy = true
-                                        runCatching {
-                                            api.revokeFreeAccess(grant.optString("permitId"))
-                                            freeGrants = api.freeAccessGrants()
-                                            message = "Free access revoked."
-                                        }.onFailure { message = it.message ?: "Unable to revoke free access" }
-                                        busy = false
-                                    }
-                                }) { Text("Revoke access") }
+                                    extendPermitId = grant.optString("permitId")
+                                    extendDurationValue = "1"
+                                    extendDurationUnit = "DAYS"
+                                }) { Text("Extend duration") }
                             }
                         } }
                     }
+                    item { if (extendPermitId.isNotBlank()) {
+                        AlertDialog(onDismissRequest = { extendPermitId = "" },
+                            title = { Text("Extend Free Permit") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(extendDurationValue, { extendDurationValue = it.filter(Char::isDigit).take(5) },
+                                        label = { Text("Additional duration") }, singleLine = true)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        listOf("HOURS","DAYS","MONTHS","YEARS").forEach { unit ->
+                                            TextButton(onClick = { extendDurationUnit = unit }) {
+                                                Text(if (extendDurationUnit == unit) "✓ $unit" else unit)
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = { TextButton(enabled = !busy && (extendDurationValue.toIntOrNull() ?: 0) > 0, onClick = {
+                                val permit = extendPermitId
+                                val value = extendDurationValue.toIntOrNull() ?: 0
+                                val unit = extendDurationUnit
+                                extendPermitId = ""
+                                scope.launch {
+                                    busy = true
+                                    runCatching {
+                                        val result = api.extendFreeAccess(permit,value,unit)
+                                        freeGrants = api.freeAccessGrants()
+                                        auditRows = api.parentAccessAudit()
+                                        message = "Free Permit extended until ${result.optString("expiresAt")}."
+                                    }.onFailure { message = it.message ?: "Free Permit extension failed" }
+                                    busy = false
+                                }
+                            }) { Text("Extend") } },
+                            dismissButton = { TextButton(onClick = { extendPermitId = "" }) { Text("Cancel") } })
+                    } }
                     item { Divider() }
                     item { Text("Owner controlled payment receiving", style = MaterialTheme.typography.titleLarge) }
                     item { Text("Only one method is stored at a time. Saving replaces the previous method; deactivation hides payment details from Parents.", style = MaterialTheme.typography.bodySmall) }
