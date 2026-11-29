@@ -177,6 +177,10 @@ internal class KidsApi(private val context: Context) {
         JSONObject(request("/v1/kids/telemetry", "POST", JSONObject().put("capturedAt", capturedAt).put("payloadJson", payload.toString())))
     suspend fun uploadHistory(recordType: String, occurredAt: String, payload: JSONObject): JSONObject =
         JSONObject(request("/v1/kids/history", "POST", JSONObject().put("recordType", recordType).put("occurredAt", occurredAt).put("payloadJson", payload.toString())))
+    suspend fun changeAccessGrant(capability: String, durationCode: String, action: String): JSONObject =
+        JSONObject(request("/v1/kids/access-grants/$capability", "POST",
+            JSONObject().put("durationCode", durationCode).put("action", action)))
+    suspend fun accessGrants(): JSONArray = JSONArray(request("/v1/kids/access-grants"))
     fun deviceId(): String = prefs.getString("device_id", "").orEmpty()
 }
 
@@ -359,7 +363,7 @@ private fun KidsModeScreen(api: KidsApi) {
                     item { Card { Column(Modifier.padding(16.dp)) { Text("Setup review complete", fontWeight = FontWeight.Bold); Text("You can revisit Android Settings at any time. Only enabled and supported permissions are reported to the linked Parent.") } } }
                 }
                 item {
-                    KidsAccessControlPanel(context) { enabled ->
+                    KidsAccessControlPanel(context, api) { enabled ->
                         if (!enabled) {
                             context.stopService(Intent(context, KidsLocationShareService::class.java))
                             message = "Location sharing stopped. Parent–Kids pairing remains linked."
