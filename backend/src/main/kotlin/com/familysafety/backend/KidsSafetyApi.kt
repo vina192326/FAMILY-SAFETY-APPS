@@ -171,7 +171,10 @@ fun Route.kidsSafetyEventRoutes() {
                     FROM device_bindings b
                     WHERE e.id=? AND e.parent_device_id=? AND e.event_state='OPEN'
                       AND b.kids_device_id=e.kids_device_id AND b.parent_device_id=?
-                      AND b.revoked_at IS NULL""").use { p ->
+                      AND b.revoked_at IS NULL
+                      AND COALESCE((SELECT x.device_status='ACTIVE' AND jsonb_exists(x.enabled_features,'SAFETY_ALERTS')
+                          FROM parent_kids_device_controls x
+                          WHERE x.parent_device_id=e.parent_device_id AND x.kids_device_id=e.kids_device_id),true)""").use { p ->
                     p.setObject(1, parentId); p.setObject(2, eventId); p.setObject(3, parentId)
                     p.setObject(4, parentId); p.executeUpdate()
                 }
