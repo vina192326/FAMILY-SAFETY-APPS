@@ -21,7 +21,7 @@ The repository does not yet include an automatic migration runner. Apply migrati
 
 ## Run
 
-Set variables from `.env.example` in a secret manager and run `gradle run`. Generate a dedicated 32-byte AES key for history payload encryption (for example `openssl rand -base64 32`) and set it as `HISTORY_ENCRYPTION_KEY_BASE64`. Keep it in a KMS/secret manager, never in source control or the APK.
+Set variables from `.env.example` in a secret manager and run `gradle run`. `DATABASE_PASSWORD` must be set; startup rejects the placeholder value. Generate a dedicated 32-byte AES key for history payload encryption (for example `openssl rand -base64 32`) and set it as `HISTORY_ENCRYPTION_KEY_BASE64`. Keep it in a KMS/secret manager, never in source control or the APK.
 
 ## Implemented API
 
@@ -58,6 +58,6 @@ Retention behavior: data not yet viewed is retained for at most 7 days from serv
 - Media binary/object-storage integration; current history API stores encrypted JSON payload/metadata, not large photo/video binary objects.
 - Owner UI and authenticated Owner dashboard routes.
 - Subscription-plan administration/seed data and payment live-credential setup.
-- Automated database migration runner, integration tests against PostgreSQL/Razorpay sandbox, FCM push delivery for SOS events, and full security review.
+- Integration tests against Razorpay sandbox, FCM push delivery for SOS events, and full security review. Flyway migration execution is now automatic and is exercised against PostgreSQL in GitHub Actions.
 
 Never expose this service publicly until HTTPS, gateway webhook handling, deployment secret management, monitoring and end-to-end tests are complete. UPI intent return values, screenshots, local flags and manually entered UTRs are never proof of payment.
