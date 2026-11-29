@@ -105,7 +105,9 @@ fun Route.kidsAccessRoutes() {
             val now = Instant.now()
             val guardianRequired = capability in guardianApprovalCapabilities
             val previouslyApproved = if (guardianRequired) familyDb.connection.use { c ->
-                c.prepareStatement("SELECT guardian_approved_at IS NOT NULL FROM kids_access_grants WHERE kids_device_id=? AND capability=?").use { p ->
+                c.prepareStatement("SELECT guardian_approved_at IS NOT NULL AND grant_state='ACTIVE'
+                    AND (expires_at IS NULL OR expires_at>now())
+                    FROM kids_access_grants WHERE kids_device_id=? AND capability=?").use { p ->
                     p.setObject(1,kidsId); p.setString(2,capability)
                     p.executeQuery().use { r -> r.next() && r.getBoolean(1) }
                 }
@@ -137,6 +139,7 @@ fun Route.kidsAccessRoutes() {
                             ELSE EXCLUDED.grant_state END,
                           granted_at=CASE WHEN EXCLUDED.grant_state='ACTIVE' THEN now() ELSE kids_access_grants.granted_at END,
                           expires_at=EXCLUDED.expires_at,
+                          guardian_approved_at=CASE WHEN ?='STOP' THEN NULL ELSE kids_access_grants.guardian_approved_at END,
                           stopped_at=CASE WHEN ?='STOP' THEN now()
                             WHEN ?='CHANGE_DURATION' THEN kids_access_grants.stopped_at ELSE NULL END,
                           updated_at=now(),version=kids_access_grants.version+1
@@ -147,6 +150,7 @@ fun Route.kidsAccessRoutes() {
                         p.setObject(7,expiry?.let { java.time.OffsetDateTime.ofInstant(it,ZoneOffset.UTC) })
                         p.setObject(8,if (state == "STOPPED" && req.action == "STOP") java.time.OffsetDateTime.ofInstant(now,ZoneOffset.UTC) else null)
                         p.setString(9,req.action); p.setString(10,req.action); p.setString(11,req.action)
+                        p.setString(12,req.action)
                         p.executeUpdate()
                     }
                     val actual = c.prepareStatement("SELECT grant_state,expires_at,version FROM kids_access_grants WHERE kids_device_id=? AND capability=?").use { p ->
