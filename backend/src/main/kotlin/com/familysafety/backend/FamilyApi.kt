@@ -185,6 +185,7 @@ fun Route.familyApiRoutes() {
 
         post("/parent/pairing/validate") {
             val parentId = call.deviceId("PARENT") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "PAIRING")) return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val req = runCatching { call.receive<PairingOtpRequest>() }.getOrNull()
                 ?: return@post call.familyFail("OTP_INVALID", HttpStatusCode.Forbidden)
             if (!req.otp.matches(Regex("[0-9]{6}"))) return@post call.familyFail("OTP_INVALID", HttpStatusCode.Forbidden)
@@ -233,6 +234,7 @@ fun Route.familyApiRoutes() {
 
         get("/parent/plans") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "PLANS_PAYMENTS")) return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val sessionId = call.request.queryParameters["pairingSessionId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("PAIRING_SESSION_REQUIRED")
             val valid = familyDb.connection.use { c ->
@@ -255,6 +257,7 @@ fun Route.familyApiRoutes() {
 
         post("/parent/payments/orders") {
             val parentId = call.deviceId("PARENT") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "PLANS_PAYMENTS")) return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val req = call.receive<CreateOrderRequest>()
             val sessionId = runCatching { UUID.fromString(req.pairingSessionId) }.getOrNull() ?: return@post call.familyFail("PAIRING_SESSION_INVALID")
             val planId = runCatching { UUID.fromString(req.planId) }.getOrNull() ?: return@post call.familyFail("PLAN_UNAVAILABLE")
@@ -289,6 +292,7 @@ fun Route.familyApiRoutes() {
 
         post("/parent/payments/verify") {
             val parentId = call.deviceId("PARENT") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "PLANS_PAYMENTS")) return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val req = call.receive<VerifyPaymentRequest>()
             val orderId = runCatching { UUID.fromString(req.orderId) }.getOrNull() ?: return@post call.familyFail("ORDER_INVALID")
             val order = familyDb.connection.use { c ->
@@ -394,6 +398,7 @@ fun Route.familyApiRoutes() {
 
         get("/parent/devices") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "DEVICE_MANAGEMENT")) return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val devices = familyDb.connection.use { c ->
                 c.prepareStatement("SELECT b.kids_device_id,p.public_code,s.name,CASE WHEN p.is_lifetime THEN 'NEVER' ELSE p.expires_at::text END,CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL OR (NOT p.is_lifetime AND p.expires_at<=now()) THEN 'INACTIVE' ELSE 'ACTIVE' END,p.is_lifetime FROM device_bindings b JOIN permits p ON p.id=b.permit_id JOIN subscription_plans s ON s.id=p.plan_id WHERE b.parent_device_id=? ORDER BY b.bound_at DESC").use { p ->
                     p.setObject(1, parentId)
@@ -409,6 +414,7 @@ fun Route.familyApiRoutes() {
 
         get("/parent/purchases") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "PLANS_PAYMENTS")) return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val purchases = familyDb.connection.use { c ->
                 c.prepareStatement("SELECT o.id,s.name,o.amount_paise,o.currency,o.status,p.public_code,o.created_at FROM payment_orders o JOIN subscription_plans s ON s.id=o.plan_id LEFT JOIN permits p ON p.payment_order_id=o.id WHERE o.parent_device_id=? ORDER BY o.created_at DESC").use { p ->
                     p.setObject(1, parentId)
