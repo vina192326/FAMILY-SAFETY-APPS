@@ -51,6 +51,7 @@ fun Application.module() {
     initializeOwnerAuthentication()
     routing {
         familyApiRoutes()
+        razorpayWebhookRoutes()
         historyApiRoutes()
         liveTelemetryRoutes()
         kidsAccessRoutes()
