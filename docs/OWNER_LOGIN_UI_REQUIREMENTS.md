@@ -10,6 +10,9 @@
 - Never place Owner credentials, password hashes, backend secrets or Owner bearer tokens in the APK or repository.
 
 ## Owner permissions
+- Owner access is permanently FREE and UNLIMITED: no payment, subscription, Permit purchase, renewal, plan expiry, usage quota, or billing interruption may gate Owner login or Owner dashboard access. Enforce this by Owner role on the server, not by a client-side plan label. This Owner exemption must not silently grant paid Parent/Kids Permits or bypass guardian consent / Android OS permissions for child-device data.
+- Owner login credential itself has no subscription or duration limit. Owner authentication sessions still expire and require re-authentication as a security measure; that is not a plan expiry.
+- Preserve multi-link Kids behavior: one Parent may manage multiple Kids devices, existing valid Parent↔Kids bindings reconnect without repeated OTP, and revoking one binding must not revoke other bindings. Owner access/plan status must not break or reset device bindings.
 - Owner has access to all Parent Mode capabilities plus Owner-only management controls.
 - Owner can manage the real, server-enforced access policy and plan catalogue, including Free, Unlimited and Lifetime options, with duration units where applicable.
 - Owner can manage individual Parent/Kids access, pairing/Permit state, and application settings. Each control must be backed by a working Owner-authorized API and persisted server-side; do not show inert editable controls.
@@ -30,4 +33,6 @@
 - Non-Owner Parent/Kids tokens receive 401 from every private Owner endpoint.
 - Owner can save and reload WhatsApp number; Parent clients see only the support contact value/link, not Owner settings controls.
 - Owner plan/access changes are persisted and enforced by the backend; Free/Unlimited/Lifetime are not UI-only labels.
+- Owner login and Owner dashboard remain FREE/UNLIMITED without payment or subscription expiry; Parent/Kids Permit rules remain separate.
+- One Parent can link multiple Kids devices; reconnect does not demand repeated OTP for a still-valid binding, and revoking one Kids binding leaves other bindings intact.
 - Approval code/Permit cannot be obtained through WhatsApp support or by bypassing server-side Permit checks.
