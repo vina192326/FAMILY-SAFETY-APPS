@@ -69,3 +69,12 @@ This app does not implement covert Accessibility clicks/swipes, hidden camera/mi
 - Android debug APK assembly passed in run 46236217418, but the hosted x86_64 emulator did not finish booting within 300 seconds; the UiAutomator test did not start and APK artifact upload was skipped.
 - Android CI now allows 600 seconds for emulator boot (commit 5dff60510f02201beebc10167f8399c4a2556b96). Verification run 46236930777 is queued; no emulator test result or APK artifact is claimed until that run completes.
 - The web preview is not a production-connected Android app. Payment gateway credentials, a deployed HTTPS backend, PostgreSQL production configuration and push credentials remain external release gates.
+
+
+## Additional backend hardening — 2026-11-29
+- Added a Razorpay `payment.captured` webhook endpoint at `POST /v1/webhooks/razorpay`. It verifies HMAC-SHA256 against the exact raw body, requires a webhook event ID, checks captured payment/order/amount/currency, and creates the Permit plus device binding in one database transaction.
+- Added Flyway V013 webhook event ledger. Event IDs are claimed atomically with a unique constraint so webhook retries cannot issue duplicate Permits. A webhook arriving after the same payment was already confirmed by the authenticated verification endpoint is recorded as already verified.
+- Added unit tests for valid, wrong-secret, modified-body and malformed Razorpay signatures. These tests still require a successful Backend build run before being marked passed.
+- Hardened safety event creation and Parent event access to require an active, non-revoked, unexpired Permit.
+- Hardened history listing so records past their server-authoritative `deleteAt` deadline are not returned even if the scheduled purge has not yet run.
+- Live Razorpay activation remains blocked until the webhook URL is registered in Razorpay and `RAZORPAY_WEBHOOK_SECRET` is configured in the deployment secret manager. No credentials belong in GitHub source or chat.
