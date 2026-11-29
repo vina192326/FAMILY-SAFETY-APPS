@@ -368,12 +368,21 @@ fun Route.familyApiRoutes() {
         post("/kids/reconnect") {
             val kidsId = call.deviceId("KIDS") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             val binding = familyDb.connection.use { c ->
-                c.prepareStatement("SELECT p.public_code,p.expires_at,b.parent_device_id FROM device_bindings b JOIN permits p ON p.id=b.permit_id WHERE b.kids_device_id=? AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND p.expires_at>now()").use { p ->
+                c.prepareStatement("""SELECT p.public_code,p.expires_at,b.parent_device_id,
+                    CASE WHEN p.revoked_at IS NOT NULL THEN 'REVOKED'
+                         WHEN p.expires_at<=now() THEN 'EXPIRED' ELSE 'ACTIVE' END
+                    FROM device_bindings b JOIN permits p ON p.id=b.permit_id
+                    WHERE b.kids_device_id=? AND b.revoked_at IS NULL""").use { p ->
                     p.setObject(1, kidsId)
-                    p.executeQuery().use { r -> if (r.next()) Triple(r.getString(1), r.getObject(2).toString(), r.getObject(3).toString()) else null }
+                    p.executeQuery().use { r ->
+                        if (r.next()) listOf(r.getString(1), r.getObject(2).toString(), r.getObject(3).toString(), r.getString(4)) else null
+                    }
                 }
-            } ?: return@post call.familyFail("NO_VALID_BINDING", HttpStatusCode.Forbidden)
-            call.respond(mapOf("status" to "BOUND", "permit" to binding.first, "expiresAt" to binding.second, "parentDeviceId" to binding.third))
+            } ?: return@post call.familyFail("DEVICE_LINK_REVOKED", HttpStatusCode.Forbidden)
+            // Pairing persists independently of a subscription Permit. An expired/revoked Permit
+            // blocks data access, but does not force a new OTP unless the binding itself is revoked.
+            call.respond(mapOf("status" to "BOUND", "permit" to binding[0], "expiresAt" to binding[1],
+                "parentDeviceId" to binding[2], "permitStatus" to binding[3], "canShareData" to (binding[3] == "ACTIVE")))
         }
     }
 }
