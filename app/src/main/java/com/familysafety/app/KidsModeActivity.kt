@@ -414,6 +414,7 @@ private fun KidsModeScreen(api: KidsApi) {
 
     LaunchedEffect(Unit) {
         runCatching { api.bootstrap() }.onFailure { error = it.message }
+        lastSosQueued = KidsPendingSyncStore.hasQueuedSafetyEvent(context, "SOS")
         val linkResult = runCatching { api.reconnect() }
         val link = linkResult.getOrNull()
         if (link != null) {
@@ -520,9 +521,9 @@ private fun KidsModeScreen(api: KidsApi) {
                                     runCatching { api.safetyEvents() }.onSuccess { rows ->
                                         latestSafetyEvents = rows
                                         val latest = rows.optJSONObject(0)
+                                        lastSosQueued = KidsPendingSyncStore.hasQueuedSafetyEvent(context, "SOS")
                                         if (latest != null) {
                                             lastSosId = if (latest.optString("eventType") == "SOS" && latest.optString("state") == "OPEN") latest.optString("id") else ""
-                                            lastSosQueued = false
                                             safetyMessage = "${latest.optString("eventType")} status: ${latest.optString("state")}. ${if (latest.optString("state") == "ACKNOWLEDGED") "Parent has acknowledged." else "Refresh to check for a response."}"
                                         } else safetyMessage = "No SOS or Check-In events have been sent from this device yet."
                                     }.onFailure { safetyMessage = "Could not refresh Parent response: ${it.message}" }
@@ -667,7 +668,8 @@ private fun KidsModeScreen(api: KidsApi) {
                             api.sendSafetyEvent("SOS", "Emergency help requested", location)
                         }.onSuccess { result ->
                             lastSosId = result.optString("id")
-                            safetyMessage = if (result.optString("status") == "QUEUED")
+                            lastSosQueued = result.optString("status") == "QUEUED"
+                            safetyMessage = if (lastSosQueued)
                                 "SOS saved securely offline. It has NOT reached Parent yet; it will retry when connected."
                             else "SOS sent to Parent. Keep the phone connected if possible."
                         }.onFailure { safetyMessage = "SOS not sent: ${it.message}" }
