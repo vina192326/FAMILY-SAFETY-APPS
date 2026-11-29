@@ -229,17 +229,20 @@ fun Route.subscriptionAndLifetimeRoutes() {
             if (!ownerSessionValid(call)) return@get call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
             val rows = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT p.id,p.parent_device_id,p.kids_device_id,s.duration_value,s.duration_unit,
-                    p.starts_at,p.expires_at,p.revoked_at FROM permits p JOIN subscription_plans s ON s.id=p.plan_id
+                    p.starts_at,p.expires_at,p.revoked_at,
+                    EXISTS(SELECT 1 FROM device_bindings b WHERE b.permit_id=p.id AND b.revoked_at IS NULL)
+                    FROM permits p JOIN subscription_plans s ON s.id=p.plan_id
                     WHERE p.issued_by_owner=true AND p.is_lifetime=false ORDER BY p.created_at DESC LIMIT 200""").use { p ->
                     p.executeQuery().use { r -> buildList {
                         while (r.next()) {
                             val expiry = r.getObject(7, java.time.OffsetDateTime::class.java)
                             val revoked = r.getObject(8) != null
+                            val linked = r.getBoolean(9)
                             add(mapOf("permitId" to r.getObject(1).toString(),"parentDeviceId" to r.getObject(2).toString(),
                                 "kidsDeviceId" to r.getObject(3).toString(),"durationValue" to r.getInt(4),
                                 "durationUnit" to r.getString(5),"startsAt" to r.getObject(6).toString(),
                                 "expiresAt" to expiry?.toString(),"revoked" to revoked,
-                                "active" to (!revoked && expiry != null && expiry.isAfter(OffsetDateTime.now(ZoneOffset.UTC)))))
+                                "active" to (!revoked && linked && expiry != null && expiry.isAfter(OffsetDateTime.now(ZoneOffset.UTC)))))
                         }
                     } }
                 }
@@ -347,7 +350,8 @@ fun Route.subscriptionAndLifetimeRoutes() {
                 db.autoCommit = false
                 try {
                     val active = db.prepareStatement("""UPDATE permits SET revoked_at=NULL
-                        WHERE id=? AND issued_by_owner=true AND is_lifetime=false AND expires_at>now()""").use { p ->
+                        WHERE id=? AND issued_by_owner=true AND is_lifetime=false AND expires_at>now()
+                          AND EXISTS(SELECT 1 FROM device_bindings b WHERE b.permit_id=permits.id)""").use { p ->
                         p.setObject(1,permitId); p.executeUpdate()
                     }
                     if (active > 0) {
@@ -378,7 +382,8 @@ fun Route.subscriptionAndLifetimeRoutes() {
                 db.autoCommit = false
                 try {
                     val row = db.prepareStatement("""SELECT p.parent_device_id,p.kids_device_id,p.plan_id,p.expires_at
-                        FROM permits p WHERE p.id=? AND p.issued_by_owner=true AND p.is_lifetime=false FOR UPDATE""").use { p ->
+                        FROM permits p WHERE p.id=? AND p.issued_by_owner=true AND p.is_lifetime=false
+                          AND EXISTS(SELECT 1 FROM device_bindings b WHERE b.permit_id=p.id) FOR UPDATE""").use { p ->
                         p.setObject(1,permitId)
                         p.executeQuery().use { r ->
                             if (r.next()) arrayOf(r.getObject(1,UUID::class.java),r.getObject(2,UUID::class.java),
