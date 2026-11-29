@@ -1,0 +1,45 @@
+# Device-locked Plans, Permit Recovery and Lifetime Access
+
+## Scope
+This change adds backend-authoritative subscription duration validation, per-Kids-device Permit identity, reinstall-stable device registration, Owner-managed plan creation, and Owner-approved Lifetime Access. It does not redesign the existing Parent/Kids screens.
+
+Parent and Kids remain device-registered without conventional account login. The Parent identity available to the backend is the registered Parent device ID; there is no separate Parent account ID in the current no-login model.
+
+## Paid plans
+- Owner-only: `POST /v1/private/subscription/plans` creates a priced plan; `GET /v1/private/subscription/plans` lists plans.
+- Allowed duration units are MINUTES, HOURS, DAYS, MONTHS and YEARS. The server enforces a minimum of 60 minutes and a maximum of 2 years (730 days / 24 months / 2 years).
+- The Parent plan catalogue returns only active, public, non-lifetime plans.
+- Amounts are stored in paise; no price is invented or seeded by this change. Owner must configure the amount before the plan becomes purchasable.
+- The existing Razorpay order/signature/provider verification remains the only paid Permit issuance path.
+
+## Device lock and recovery
+- Permit rows are bound to immutable `kids_device_id` and `parent_device_id`; a database trigger rejects changes to either identity.
+- A Permit cannot be transferred to a different Kids device. A new Kids device has a new registration identity and requires its own verified purchase or Owner approval.
+- Kids and Parent app bootstrap fingerprints now derive from the Android `ANDROID_ID` with separate app-role namespaces and SHA-256. Existing signed installations update their stored fingerprint through an authenticated identity-refresh endpoint before they are reinstalled.
+- Ordinary reinstall on the same Android device and same app signing identity can re-register to the existing server device row and recover its Permit/binding. A factory reset, Android ID change, app-signing identity change, or unavailable Android ID is not guaranteed to recover automatically; it requires a separate verified recovery procedure. IMEI/serial-number collection is not used.
+- Server-side `starts_at` and `expires_at` are authoritative. Disconnects do not pause or restart expiry. Expired permits stay expired; reconnect does not reset their clock.
+- Lifetime permits have `expires_at=NULL`, are bound to the same Kids and Parent device IDs, and are not renewable.
+
+## Lifetime access
+- Parent creates a request with `POST /v1/parent/lifetime-requests` using a valid pairing session.
+- Owner reviews pending requests using `GET /v1/private/lifetime-requests`.
+- Only an authenticated Owner can approve or reject using:
+  - `POST /v1/private/lifetime-requests/{requestId}/approve`
+  - `POST /v1/private/lifetime-requests/{requestId}/reject`
+- Lifetime plans are non-public, inactive in the purchase catalogue, and excluded from Parent plan display. Their internal placeholder amount is never exposed to Parents and cannot be purchased.
+- Parent permit details are available from `GET /v1/parent/permit-status?kidsDeviceId=...`; Lifetime status reports `isLifetime=true`, no expiry and no renewal requirement.
+- Public WhatsApp contact is already read from `GET /v1/support/contact`; only Owner-authenticated `/v1/private/settings/support` can change it.
+
+## API additions
+- `POST /v1/kids/device-identity`, `POST /v1/parent/device-identity`: authenticated fingerprint upgrade for existing installs.
+- `GET/POST /v1/private/subscription/plans`: Owner plan management.
+- `POST /v1/parent/lifetime-requests`: request Lifetime review.
+- `GET /v1/private/lifetime-requests`: Owner queue.
+- Owner approve/reject endpoints listed above.
+- `GET /v1/parent/permit-status?kidsDeviceId=...`: activation, expiry, remaining seconds and Lifetime status.
+
+## Deployment and verification
+- Flyway migration V020 is mirrored in the classpath migration directory used by the deployed service.
+- CI verifies all 20 migrations, the multi-parent composite keys, and Lifetime schema.
+- Production payment verification still requires real Razorpay credentials and a configured webhook secret in the deployment secret manager. No secrets belong in Git or chat.
+- Reinstall recovery must be verified on a physical Android device using the same signed APK before claiming end-to-end success. Android ID is stable across ordinary reinstall in the normal Android app-signing scope, but it is not an unforgeable hardware attestation.
