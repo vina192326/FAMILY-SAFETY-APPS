@@ -65,6 +65,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 
+// Pairing reconnect is checked separately from subscription and sharing grants.
 class KidsModeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
