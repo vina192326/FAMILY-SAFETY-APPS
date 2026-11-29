@@ -1,6 +1,6 @@
 # Kids Access Duration & Approval Settings
 
-Status: SOURCE IMPLEMENTATION COMMITTED — Kids duration/Stop/Start UI, server grant routes, V009/V010/V012 migrations, telemetry/history authorization, Parent approval API/UI, pairing reconnect, encrypted offline outbox, WorkManager sync, visible location Stop notification, consent-checked reboot recovery, and SOS/Check-In event routes/UI are in source. Android APK build and device tests are still pending; V009-V011 migrations are not applied to a live database; production deployment and push delivery are not configured.
+Status: SOURCE IMPLEMENTATION COMMITTED; DEBUG APK ARTIFACT VERIFIED — Kids duration/Stop/Start UI, server grant routes, V009/V010/V011/V012 migrations, telemetry/history authorization, Parent approval API/UI, persistent pairing, encrypted offline outbox, WorkManager sync, visible location Stop notification, consent-checked reboot recovery, and SOS/Check-In event routes/UI are in source. A GitHub Actions Android debug APK artifact was produced on 2026-11-29 (run 46217168878, commit e5b6a3ef62f3a5ce0aff504e36af14e9e52b283b). A further Kids SOS offline-cancel recovery fix is committed and its Android build is being verified. No emulator or physical-device test has been performed; migrations are not applied to a live database; production API deployment and push delivery are not configured.
 
 ## User experience
 Add a Kids Settings screen named "Access & Sharing Duration". It lists each separately controllable data capability with:
@@ -82,7 +82,7 @@ Expiry worker marks grants expired and stops app-level collection where possible
 
 
 ## Source implementation added (2026-11-29)
-- Android Kids UI persists per-capability duration locally, exposes Stop/Start, shows pending Parent approval, checks location/Usage Access before Start, and calls the server grant endpoints.
+- Android Kids UI persists per-capability duration locally, exposes Stop/Start, shows pending Parent approval, checks location/Usage Access before Start, and calls the server grant endpoints. Offline SOS cancellation state is recovered from the encrypted outbox and reflected in the Kids UI.
 - Backend migrations: `V009__kids_access_grants.sql` for grants and `V010__kids_access_grant_audit.sql` for an immutable actor/action/state audit trail.
 - Backend routes: `GET /v1/kids/access-grants`, `POST /v1/kids/access-grants/{capability}`, `GET /v1/parent/access-grants`, and `POST /v1/parent/access-grants/{kidsDeviceId}/{capability}/approve`.
 - Telemetry ingestion rejects location, app-usage, or device-status fields unless the corresponding server-side grant is active, unexpired, and approved where required. History ingestion also checks LOCATION_HISTORY, APP_USAGE, or DEVICE_STATUS grant before storing the matching record.
