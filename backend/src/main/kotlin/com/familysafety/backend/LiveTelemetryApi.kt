@@ -10,6 +10,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -90,28 +91,44 @@ fun Route.liveTelemetryRoutes() {
                 }
             }
             if (parentIds.isEmpty()) return@post call.familyFail("NO_VALID_BINDING", HttpStatusCode.Forbidden)
-            runCatching {
+            val storedParentCount = runCatching {
                 familyDb.connection.use { c ->
                     c.autoCommit = false
                     try {
+                        var count = 0
                         parentIds.forEach { parentId ->
-                            val encrypted = telemetryEncrypt(kidsId, req.payloadJson.toByteArray())
-                            c.prepareStatement("""INSERT INTO kids_live_telemetry(kids_device_id,parent_device_id,captured_at,payload_iv,payload_ciphertext)
-                                VALUES(?,?,?,?,?) ON CONFLICT(kids_device_id,parent_device_id) DO UPDATE SET
-                                captured_at=EXCLUDED.captured_at,payload_iv=EXCLUDED.payload_iv,
-                                payload_ciphertext=EXCLUDED.payload_ciphertext,updated_at=now()
-                                WHERE kids_live_telemetry.captured_at<=EXCLUDED.captured_at""").use { p ->
-                                p.setObject(1,kidsId); p.setObject(2,parentId); p.setObject(3,OffsetDateTime.ofInstant(captured, ZoneOffset.UTC))
-                                p.setBytes(4,encrypted.first); p.setBytes(5,encrypted.second); p.executeUpdate()
+                            val filtered = payload.filter { (field, _) ->
+                                val feature = when (field) {
+                                    "latitude", "longitude", "accuracyMeters", "locationPermission" -> "LIVE_LOCATION"
+                                    "foregroundAppLabel", "usageAccessPermission" -> "APP_USAGE"
+                                    else -> "DEVICE_STATUS"
+                                }
+                                parentFeatureAllowed(parentId, feature) &&
+                                    parentKidsDeviceAllowed(parentId, kidsId, feature)
+                            }
+                            if (filtered.isNotEmpty()) {
+                                val parentPayload = JsonObject(filtered).toString()
+                                val encrypted = telemetryEncrypt(kidsId, parentPayload.toByteArray())
+                                c.prepareStatement("""INSERT INTO kids_live_telemetry(kids_device_id,parent_device_id,captured_at,payload_iv,payload_ciphertext)
+                                    VALUES(?,?,?,?,?) ON CONFLICT(kids_device_id,parent_device_id) DO UPDATE SET
+                                    captured_at=EXCLUDED.captured_at,payload_iv=EXCLUDED.payload_iv,
+                                    payload_ciphertext=EXCLUDED.payload_ciphertext,updated_at=now()
+                                    WHERE kids_live_telemetry.captured_at<=EXCLUDED.captured_at""").use { p ->
+                                    p.setObject(1,kidsId); p.setObject(2,parentId); p.setObject(3,OffsetDateTime.ofInstant(captured, ZoneOffset.UTC))
+                                    p.setBytes(4,encrypted.first); p.setBytes(5,encrypted.second); p.executeUpdate()
+                                }
+                                count++
                             }
                         }
                         c.commit()
+                        count
                     } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
                 }
             }.getOrElse {
                 return@post call.familyFail("TELEMETRY_STORAGE_FAILED", HttpStatusCode.InternalServerError)
             }
-            call.respond(mapOf("status" to "RECORDED", "linkedParentCount" to parentIds.size))
+            if (storedParentCount == 0) return@post call.familyFail("FEATURE_DISABLED_OR_DEVICE_ACCESS_REVOKED", HttpStatusCode.Forbidden)
+            call.respond(mapOf("status" to "RECORDED", "linkedParentCount" to storedParentCount))
         }
         get("/parent/telemetry") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
@@ -134,7 +151,17 @@ fun Route.liveTelemetryRoutes() {
             val payload = runCatching { telemetryDecrypt(kidsId,row.second,row.third) }.getOrElse {
                 return@get call.familyFail("TELEMETRY_DECRYPT_FAILED", HttpStatusCode.InternalServerError)
             }
-            call.respond(mapOf("kidsDeviceId" to kidsId.toString(),"capturedAt" to row.first,"payloadJson" to payload))
+            val source = runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull()
+                ?: return@get call.familyFail("TELEMETRY_DECRYPT_FAILED", HttpStatusCode.InternalServerError)
+            val filtered = source.filter { (field, _) ->
+                val feature = when (field) {
+                    "latitude", "longitude", "accuracyMeters", "locationPermission" -> "LIVE_LOCATION"
+                    "foregroundAppLabel", "usageAccessPermission" -> "APP_USAGE"
+                    else -> "DEVICE_STATUS"
+                }
+                parentFeatureAllowed(parentId, feature) && parentKidsDeviceAllowed(parentId, kidsId, feature)
+            }
+            call.respond(mapOf("kidsDeviceId" to kidsId.toString(),"capturedAt" to row.first,"payloadJson" to JsonObject(filtered).toString()))
         }
     }
 }
