@@ -178,11 +178,12 @@ internal class KidsPendingSyncWorker(context: Context, params: WorkerParameters)
             !permissionGranted(context, "LOCATION_FOREGROUND")) {
             context.stopService(Intent(context, KidsLocationShareService::class.java))
         }
+        // Refresh OS permission evidence before replaying any queued location/usage data.
+        val snapshot = permissionSnapshot(context)
+        runCatching { api.uploadPermissions(snapshot) }
         api.flushPendingSync()
         // A queued Start/Stop may have changed server authority; refresh it before any new collection.
         runCatching { KidsAccessGrantStore.applyServerSnapshot(context, api.accessGrants()) }
-        val snapshot = permissionSnapshot(context)
-        runCatching { api.uploadPermissions(snapshot) }
         val telemetry = collectKidsTelemetry(context, backgroundWorker = true)
         if (telemetry.length() > 0) {
             val capturedAt = Instant.now().toString()
