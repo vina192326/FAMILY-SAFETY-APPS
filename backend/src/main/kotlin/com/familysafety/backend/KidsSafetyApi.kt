@@ -61,6 +61,9 @@ fun Route.kidsSafetyEventRoutes() {
                     p.executeQuery().use { r -> if (r.next()) r.getObject(1, UUID::class.java) else null }
                 }
             } ?: return@post call.familyFail("NO_VALID_BINDING_OR_PERMIT", HttpStatusCode.Forbidden)
+            if (!parentFeatureAllowed(binding, "SAFETY_ALERTS") ||
+                !parentKidsDeviceAllowed(binding, kidsId, "SAFETY_ALERTS"))
+                return@post call.familyFail("SAFETY_ALERTS_DISABLED_BY_OWNER", HttpStatusCode.Forbidden)
 
             if (latitude != null && longitude != null) {
                 val locationAllowed = familyDb.connection.use { c ->
@@ -127,6 +130,9 @@ fun Route.kidsSafetyEventRoutes() {
                 ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
+            if (!parentFeatureAllowed(parentId, "SAFETY_ALERTS") ||
+                !parentKidsDeviceAllowed(parentId, kidsId, "SAFETY_ALERTS"))
+                return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val allowed = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT 1 FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                     WHERE b.kids_device_id=? AND b.parent_device_id=? AND b.revoked_at IS NULL
@@ -155,6 +161,8 @@ fun Route.kidsSafetyEventRoutes() {
         post("/parent/safety-events/{eventId}/acknowledge") {
             val parentId = call.deviceId("PARENT")
                 ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "SAFETY_ALERTS"))
+                return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val eventId = call.parameters["eventId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@post call.familyFail("SAFETY_EVENT_ID_INVALID")
             val updated = familyDb.connection.use { c ->
