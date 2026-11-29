@@ -194,9 +194,12 @@ fun Route.ownerParentAccessRoutes() {
             val changed = familyDb.connection.use { db ->
                 db.autoCommit = false
                 try {
-                    val linked = db.prepareStatement("""SELECT 1 FROM device_bindings
-                        WHERE parent_device_id=? AND kids_device_id=?""").use { p ->
-                        p.setObject(1,parentId); p.setObject(2,kidsId); p.executeQuery().use { it.next() }
+                    val linked = db.prepareStatement("""SELECT 1 FROM device_bindings b
+                        JOIN permits p ON p.id=b.permit_id
+                        WHERE b.parent_device_id=? AND b.kids_device_id=?
+                          AND (?='REMOVED' OR (b.revoked_at IS NULL AND p.revoked_at IS NULL))""").use { p ->
+                        p.setObject(1,parentId); p.setObject(2,kidsId); p.setString(3,status)
+                        p.executeQuery().use { it.next() }
                     }
                     if (!linked) { db.rollback(); return@use false }
                     db.prepareStatement("""INSERT INTO parent_kids_device_controls
