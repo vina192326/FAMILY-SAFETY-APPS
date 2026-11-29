@@ -773,7 +773,6 @@ Longitude: ${payload.optString("longitude", "Not reported")}""")
             }
             else -> {
                 item { StatusCard("Not yet connected", "The approved design is preserved as the target. This control must not show success until its backend/device integration is implemented.") }
-                item { TextButton(onClick = { message = "Feature status checked. No live endpoint is connected for this action yet." }) { Text("Check feature status") } }
             }
         }
         item { Text(message, color = Muted, fontSize = 12.sp) }
