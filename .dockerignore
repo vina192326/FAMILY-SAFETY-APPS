@@ -1,0 +1,8 @@
+.git
+.github
+app
+docs
+*.zip
+*.apk
+**/.gradle
+**/build
