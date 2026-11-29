@@ -73,14 +73,22 @@ class ParentApi(private val context: Context) {
             } finally { connection.disconnect() }
         }
 
-    suspend fun bootstrap(): String {
-        token()?.let { return prefs.getString("device_id", "").orEmpty() }
-        // Stable for this signed app on this Android device across ordinary reinstall.
+    private fun stableDeviceFingerprint(): String {
         val androidId = android.provider.Settings.Secure.getString(context.contentResolver,
             android.provider.Settings.Secure.ANDROID_ID).orEmpty()
-        val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
+        return java.security.MessageDigest.getInstance("SHA-256")
             .digest(("family-safety:parent:" + androidId).toByteArray())
             .joinToString("") { "%02x".format(it) }
+    }
+
+    suspend fun bootstrap(): String {
+        val fingerprint = stableDeviceFingerprint()
+        if (token() != null) {
+            val existingId = prefs.getString("device_id", "").orEmpty()
+            request("/v1/parent/device-identity", "POST",
+                JSONObject().put("installFingerprint", fingerprint))
+            return existingId
+        }
         val response = JSONObject(request("/v1/parent/bootstrap", "POST",
             JSONObject().put("installFingerprint", fingerprint), authenticated = false))
         saveToken(response.getString("deviceToken"))
