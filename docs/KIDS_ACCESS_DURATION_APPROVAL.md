@@ -1,6 +1,6 @@
 # Kids Access Duration & Approval Settings
 
-Status: SOURCE IMPLEMENTATION COMMITTED — Kids duration/Stop/Start UI, server grant routes, V009/V010 migrations, telemetry/history authorization, Parent approval API/UI, pairing reconnect, encrypted offline outbox, WorkManager sync, visible location Stop notification, consent-checked reboot recovery, and SOS/Check-In event routes/UI are in source. Android APK build and device tests are still pending; V009-V011 migrations are not applied to a live database; production deployment and push delivery are not configured.
+Status: SOURCE IMPLEMENTATION COMMITTED — Kids duration/Stop/Start UI, server grant routes, V009/V010/V012 migrations, telemetry/history authorization, Parent approval API/UI, pairing reconnect, encrypted offline outbox, WorkManager sync, visible location Stop notification, consent-checked reboot recovery, and SOS/Check-In event routes/UI are in source. Android APK build and device tests are still pending; V009-V011 migrations are not applied to a live database; production deployment and push delivery are not configured.
 
 ## User experience
 Add a Kids Settings screen named "Access & Sharing Duration". It lists each separately controllable data capability with:
@@ -27,7 +27,7 @@ Duration choices:
 - Stop/Start controls are per capability. A global Stop All may be added only with clear confirmation and a separate Start All action; it must not change device pairing.
 
 
-Allow a different duration for each capability, rather than one blanket grant for every permission. Capabilities include location sharing, app-usage summary, device status/telemetry, location history, and safety notifications. Never bundle camera, microphone, SMS, contacts, call logs, accessibility remote control, screen capture, or arbitrary device control into this feature; those are not requested or necessary for the current product.
+Allow a different duration for each capability, rather than one blanket grant for every permission. Capabilities include location sharing, app-usage summary, device status/telemetry, and location history. Never bundle camera, microphone, SMS, contacts, call logs, accessibility remote control, screen capture, or arbitrary device control into this feature; those are not requested or necessary for the current product.
 
 ## Approval and safeguards
 - The child can see, choose, request, approve where age-appropriate, pause, and revoke sharing from the Kids app.
