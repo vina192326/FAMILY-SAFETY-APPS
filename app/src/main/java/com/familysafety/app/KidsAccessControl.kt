@@ -34,6 +34,7 @@ import java.time.ZoneOffset
 
 internal data class AccessDuration(val code: String, val label: String, val seconds: Long?)
 
+// Kids-controlled, per-capability sharing grants; the server remains authoritative for uploads.
 internal object KidsAccessGrantStore {
     val durations = listOf(
         AccessDuration("1H", "1 hour", 3600),
