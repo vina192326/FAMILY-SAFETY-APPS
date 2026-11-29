@@ -172,7 +172,7 @@ fun Route.ownerAuthenticationRoutes() {
         }
 
         post("/settings/support") {
-            if (!ownerSessionValid()) {
+            if (!ownerSessionValid(call)) {
                 call.respond(HttpStatusCode.Unauthorized, OwnerError("Owner session required."))
                 return@post
             }
