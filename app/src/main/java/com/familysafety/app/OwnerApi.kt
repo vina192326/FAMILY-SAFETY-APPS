@@ -56,6 +56,12 @@ class OwnerApi(context: Context) {
     suspend fun lifetimeRequests(): JSONArray = JSONArray(request("/v1/private/lifetime-requests"))
     suspend fun freeAccessGrants(): JSONArray = JSONArray(request("/v1/private/free-access-grants"))
     suspend fun parentAccessAccounts(): JSONArray = JSONArray(request("/v1/private/parent-access"))
+    suspend fun parentKidsDevices(parentDeviceId: String): JSONArray =
+        JSONArray(request("/v1/private/parent-access/$parentDeviceId/kids"))
+    suspend fun updateKidsDeviceAccess(parentDeviceId: String, kidsDeviceId: String, deviceStatus: String,
+                                       enabledFeatures: JSONArray, note: String = ""): JSONObject =
+        JSONObject(request("/v1/private/parent-access/$parentDeviceId/kids/$kidsDeviceId", "PUT",
+            JSONObject().put("deviceStatus", deviceStatus).put("enabledFeatures", enabledFeatures).put("note", note)))
     suspend fun updateParentAccess(parentDeviceId: String, accountStatus: String, enabledFeatures: JSONArray,
                                    note: String = "", confirmed: Boolean = false): JSONObject =
         JSONObject(request("/v1/private/parent-access/$parentDeviceId", "PUT",
