@@ -70,7 +70,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
             runCatching {
                 requests = api.lifetimeRequests()
                 plans = api.plans()
-                whatsapp = api.supportNumber()
+                whatsapp = api.supportNumber().ifBlank { "7091523681" }
                 submissions = api.paymentSubmissions()
                 val settings = api.paymentReceiving()
                 paymentMethod = settings.optString("methodType", "UPI")
