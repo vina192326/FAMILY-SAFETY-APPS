@@ -110,7 +110,7 @@ fun Route.kidsAccessRoutes() {
             val state = when (req.action) {
                 "STOP" -> "STOPPED"
                 "START" -> if (guardianRequired) "PENDING_GUARDIAN" else "ACTIVE"
-                else -> "STOPPED"
+                else -> "STOPPED" // CHANGE_DURATION preserves an existing state in the upsert below.
             }
             familyDb.connection.use { c ->
                 c.prepareStatement("""
@@ -119,8 +119,13 @@ fun Route.kidsAccessRoutes() {
                     VALUES(?,?,?,?,?,NULL,?,?,?,now(),1)
                     ON CONFLICT(kids_device_id,capability) DO UPDATE SET
                       duration_code=EXCLUDED.duration_code,
-                      grant_state=CASE WHEN EXCLUDED.grant_state='ACTIVE' AND kids_access_grants.guardian_required
-                        AND kids_access_grants.guardian_approved_at IS NULL THEN 'PENDING_GUARDIAN'
+                      grant_state=CASE
+                        WHEN ?='CHANGE_DURATION' THEN
+                          CASE WHEN kids_access_grants.grant_state='ACTIVE'
+                            AND EXCLUDED.expires_at IS NOT NULL AND EXCLUDED.expires_at<=now() THEN 'EXPIRED'
+                            ELSE kids_access_grants.grant_state END
+                        WHEN EXCLUDED.grant_state='ACTIVE' AND kids_access_grants.guardian_required
+                          AND kids_access_grants.guardian_approved_at IS NULL THEN 'PENDING_GUARDIAN'
                         ELSE EXCLUDED.grant_state END,
                       granted_at=CASE WHEN EXCLUDED.grant_state='ACTIVE' THEN now() ELSE kids_access_grants.granted_at END,
                       expires_at=EXCLUDED.expires_at,
@@ -131,7 +136,8 @@ fun Route.kidsAccessRoutes() {
                     p.setString(4,state); p.setBoolean(5,guardianRequired)
                     p.setObject(6,if (state == "ACTIVE") java.time.OffsetDateTime.ofInstant(now,ZoneOffset.UTC) else null)
                     p.setObject(7,expiry?.let { java.time.OffsetDateTime.ofInstant(it,ZoneOffset.UTC) })
-                    p.setObject(8,if (state == "STOPPED") java.time.OffsetDateTime.ofInstant(now,ZoneOffset.UTC) else null)
+                    p.setObject(8,if (state == "STOPPED" && req.action == "STOP") java.time.OffsetDateTime.ofInstant(now,ZoneOffset.UTC) else null)
+                    p.setString(9,req.action)
                     p.executeUpdate()
                 }
             }
