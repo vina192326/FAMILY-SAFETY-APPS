@@ -186,7 +186,7 @@ fun Route.ownerParentAccessRoutes() {
             val req = runCatching { call.receive<OwnerKidsDeviceAccessRequest>() }.getOrNull()
                 ?: return@put call.familyFail("DEVICE_ACCESS_REQUEST_INVALID")
             val status = req.deviceStatus.uppercase()
-            val allowedFeatures = setOf("LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","BACKGROUND_SYNC")
+            val allowedFeatures = setOf("LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","BACKGROUND_SYNC","DEVICE_REPORTS","DEVICE_ACTIVITY_HISTORY")
             val features = req.enabledFeatures.distinct()
             if (status !in setOf("ACTIVE","SUSPENDED","BLOCKED","REMOVED") ||
                 features.any { it !in allowedFeatures } || req.note.length > 240)
