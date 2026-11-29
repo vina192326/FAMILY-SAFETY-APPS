@@ -31,10 +31,10 @@ Apply Flyway migrations V006, V007 and V008 before deploying these APIs. Keep th
 
 ## Kids Android source now present
 
-The single Android app module now includes a KidsModeActivity, a 20-step permission/capability wizard, separate Kids device bootstrap/token storage, six-digit OTP generation, permission snapshot upload, manual sync, and an explicit Start/Stop Live Location Sharing action. Live sharing runs in a visible Android location foreground service and submits telemetry plus LOCATION history; APP_USAGE history is sent only when Usage Access is granted.
+The single Android app module now includes KidsModeActivity, a 20-step permission/capability wizard, separate Kids device bootstrap/token storage, six-digit OTP generation, manual sync, per-capability duration/Stop/Start/Parent approval, encrypted offline outbox and WorkManager retries, visible location service Stop action, permission-gated reboot recovery, SOS/Check-In, SOS cancellation and Parent response refresh. Location, Location History, APP_USAGE and DEVICE_STATUS uploads are checked against distinct active server grants.
 
 The Parent dashboard is still a viewer/controller. It does not collect the Kids phone's permissions or telemetry. The Kids uploader requires a valid active Permit binding for telemetry/history, so a successful OTP pairing without verified payment/Permit will not make live data appear.
 
 ## Remaining integration gates
 
-The Kids collector is source-wired to the documented APIs, but has not been built or tested on a real Android device. There is no persistent offline retry queue yet. The app requires a deployed HTTPS backend, database migrations V006–V008, token and encryption secrets, and verified payment/Permit provisioning. FCM commands, acknowledgements, alerts/SOS and multi-parent remain unimplemented. This contract is not evidence of production live data availability.
+The Kids collector is source-wired to the documented APIs, but has not been built or tested on a real Android device. The encrypted offline queue is bounded to 500 items and 7 days; it is not a replacement for backend retention. The app still requires a deployed HTTPS backend, database migrations V006–V011, token and encryption secrets, and verified payment/Permit provisioning. SOS/Check-In events are persisted and Parent can acknowledge them, but FCM push is not configured; Parent Alerts polls every 30 seconds while open. Multi-parent remains unimplemented. This contract is not evidence of production live data availability.
