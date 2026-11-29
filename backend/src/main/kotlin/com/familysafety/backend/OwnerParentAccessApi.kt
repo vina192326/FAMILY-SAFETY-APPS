@@ -78,7 +78,7 @@ fun Route.ownerParentAccessRoutes() {
                     """SELECT id,actor,action,target_type,parent_device_id,kids_device_id,details::text,created_at
                        FROM owner_access_audit ORDER BY created_at DESC LIMIT 500"""
                 else
-                    """SELECT id,action,target_type,parent_device_id,kids_device_id,details::text,created_at
+                    """SELECT id,actor,action,target_type,parent_device_id,kids_device_id,details::text,created_at
                        FROM owner_access_audit WHERE parent_device_id=? ORDER BY created_at DESC LIMIT 500"""
                 db.prepareStatement(sql).use { p ->
                     if (parentId != null) p.setObject(1, parentId)
