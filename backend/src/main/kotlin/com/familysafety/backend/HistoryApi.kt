@@ -128,11 +128,15 @@ fun Route.historyApiRoutes() {
                                 buildList { while (r.next()) add(r.getObject(1, UUID::class.java) to r.getInt(2)) }
                             }
                         }
-                        if (parents.isEmpty()) {
+                        val eligibleParents = parents.filter { (parentId, _) ->
+                            parentFeatureAllowed(parentId, requiredCapability) &&
+                                parentKidsDeviceAllowed(parentId, kidsId, requiredCapability)
+                        }
+                        if (eligibleParents.isEmpty()) {
                             c.rollback()
                             return@use null
                         }
-                        val ids = parents.map { (parentId, retentionHours) ->
+                        val ids = eligibleParents.map { (parentId, retentionHours) ->
                             val id = UUID.randomUUID()
                             val encrypted = encryptHistory(id, req.payloadJson.toByteArray())
                             c.prepareStatement(
@@ -165,12 +169,8 @@ fun Route.historyApiRoutes() {
         get("/parent/history") {
             val parentId = call.deviceId("PARENT")
                 ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            if (!parentFeatureAllowed(parentId, "LOCATION_HISTORY"))
-                return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
-            if (!parentKidsDeviceAllowed(parentId, kidsId, "LOCATION_HISTORY"))
-                return@get call.familyFail("DEVICE_ACCESS_DISABLED", HttpStatusCode.Forbidden)
             val records = runCatching {
                 familyDb.connection.use { c ->
                     c.autoCommit = false
@@ -198,9 +198,17 @@ fun Route.historyApiRoutes() {
                             p.executeQuery().use { r ->
                                 buildList {
                                     while (r.next()) {
+                                        val recordType = r.getString(2)
+                                        val feature = when (recordType) {
+                                            "LOCATION" -> "LOCATION_HISTORY"
+                                            "APP_USAGE" -> "APP_USAGE"
+                                            else -> "DEVICE_STATUS"
+                                        }
+                                        if (!parentFeatureAllowed(parentId, feature) ||
+                                            !parentKidsDeviceAllowed(parentId, kidsId, feature)) continue
                                         val id = r.getObject(1, UUID::class.java)
                                         add(HistoryRecordResponse(
-                                            id.toString(), kidsId.toString(), r.getString(2),
+                                            id.toString(), kidsId.toString(), recordType,
                                             r.getObject(3).toString(), r.getObject(4).toString(), r.getObject(5).toString(),
                                             decryptHistory(id, r.getBytes(6), r.getBytes(7))
                                         ))
