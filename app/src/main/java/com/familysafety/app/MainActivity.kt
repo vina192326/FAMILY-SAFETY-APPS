@@ -489,6 +489,8 @@ private fun DetailPage(page: String, onBack: () -> Unit, api: ParentApi, selecte
     var records by remember { mutableStateOf(JSONArray()) }
     var permissionRows by remember { mutableStateOf(JSONArray()) }
     var accessGrantRows by remember { mutableStateOf(JSONArray()) }
+    var permitRows by remember { mutableStateOf(JSONArray()) }
+    var renewalRows by remember { mutableStateOf(JSONArray()) }
     var telemetry by remember { mutableStateOf<JSONObject?>(null) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("This section is ready for its authenticated service integration.") }
@@ -496,8 +498,11 @@ private fun DetailPage(page: String, onBack: () -> Unit, api: ParentApi, selecte
     val context = LocalContext.current
     LaunchedEffect(activePage, selectedDevice) {
         if (activePage == "Child Profile" && selectedDevice.isNotBlank()) {
-            runCatching { accessGrantRows = api.accessGrants(selectedDevice) }
-                .onFailure { message = it.message ?: "Access requests unavailable" }
+            runCatching {
+                accessGrantRows = api.accessGrants(selectedDevice)
+                permitRows = api.permitStatus(selectedDevice)
+                renewalRows = api.permitRenewalHistory()
+            }.onFailure { message = it.message ?: "Access requests unavailable" }
         }
         if (activePage == "Live Family Data" && selectedDevice.isNotBlank()) {
             while (true) {
@@ -517,6 +522,22 @@ private fun DetailPage(page: String, onBack: () -> Unit, api: ParentApi, selecte
             "Child Profile" -> {
                 item { StatusCard("Linked Kids device", """Device ID: $selectedDevice
 Use the linked-device data reported by the Kids app. Permissions are requested on the Kids device.""") }
+                item { Button(onClick = { scope.launch { runCatching { permitRows = api.permitStatus(selectedDevice); renewalRows = api.permitRenewalHistory() }.onFailure { message = it.message ?: "Permit status unavailable" } } }) { Text("Refresh Permit status") } }
+                items((0 until permitRows.length()).toList()) { index ->
+                    val permit = permitRows.optJSONObject(index) ?: JSONObject()
+                    StatusCard(if (permit.optBoolean("isLifetime")) "LIFETIME ACCESS" else "Subscription Permit",
+                        """Plan: ${permit.optString("plan")}
+Status: ${permit.optString("permitStatus")}
+Permit: ${permit.optString("permitCode")}
+Activated: ${permit.optString("activatedAt")}
+Expiry: ${permit.optString("expiryLabel")}
+Renewal: ${permit.optString("renewalLabel")}""")
+                }
+                if (renewalRows.length() > 0) item { Text("Renewal history", fontWeight = FontWeight.Bold, color = Ink) }
+                items((0 until renewalRows.length()).toList()) { index ->
+                    val renewal = renewalRows.optJSONObject(index) ?: JSONObject()
+                    Text("${renewal.optString("planName")} • ${renewal.optString("renewedAt")} • ${renewal.optString("previousPermitCode")} → ${renewal.optString("replacementPermitCode")}", color = Muted, fontSize = 12.sp)
+                }
                 item { Button(onClick = { activePage = "Live Family Data" }) { Text("Open Live Family Data") } }
                 item { OutlinedButton(onClick = { activePage = "Android Permission Health" }) { Text("Open Permission Centre") } }
                 item { OutlinedButton(onClick = { activePage = "History" }) { Text("Open History & Reports") } }
@@ -573,7 +594,23 @@ Use the linked-device data reported by the Kids app. Permissions are requested o
                         }
                     }
                 }
-                item { Button(enabled = selectedPlanId.isNotBlank() && !loading, onClick = { scope.launch { loading = true; runCatching { createdOrder = api.createPaymentOrder(selectedPlanId, pairingSessionId); message = "Order created. Payment capture and Permit activation are not yet integrated in this APK."; activePage = "Payment Order" }.onFailure { message = it.message ?: "Unable to create payment order" }; loading = false } }) { Text(if (loading) "Creating order…" else "Continue to payment") } }
+                item { Button(enabled = selectedPlanId.isNotBlank() && !loading, onClick = { scope.launch { loading = true; runCatching { createdOrder = api.createPaymentOrder(selectedPlanId, pairingSessionId); message = "Payment order created."; activePage = "Payment Order" }.onFailure { message = it.message ?: "Unable to create payment order" }; loading = false } }) { Text(if (loading) "Creating order…" else "Continue to payment") } }
+                item {
+                    OutlinedButton(enabled = !loading, onClick = {
+                        scope.launch {
+                            loading = true
+                            runCatching {
+                                api.requestLifetimeAccess(pairingSessionId)
+                                val number = api.supportContact().optString("whatsappNumber").filter { it.isDigit() }
+                                check(number.length in 8..15) { "WhatsApp support is not configured yet." }
+                                val messageText = Uri.encode("Hello, I would like to apply for Lifetime Access. Please verify my Parent device and Kids device. Pairing reference: $pairingSessionId")
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number?text=$messageText")))
+                                message = "Lifetime request submitted. Owner approval is required."
+                            }.onFailure { message = it.message ?: "Unable to submit Lifetime request" }
+                            loading = false
+                        }
+                    }) { Text("Ask Owner about Lifetime Access on WhatsApp") }
+                }
             }
             "Payment Order" -> {
                 item { Text("Complete payment securely. The server verifies the captured payment before issuing the device-locked Permit.", color = Muted) }
