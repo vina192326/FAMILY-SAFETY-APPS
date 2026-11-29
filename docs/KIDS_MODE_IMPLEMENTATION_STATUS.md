@@ -1,7 +1,7 @@
 # Kids Mode implementation status — 29 Nov 2026
 
 Repository: vina192326/FAMILY-SAFETY-APPS, branch main.
-Source review plus successful Android debug APK assembly (run `46220163262`, build step succeeded). The added UiAutomator smoke test did not execute because the hosted GitHub runner failed to boot its Android emulator (`emulator-5554` was not created). A follow-up workflow run with software rendering/no-snapshot options is in progress. This is not a physical-device acceptance test or a signed release APK.
+Source review plus successful Android debug APK assembly in run `46235626626` (step 7 succeeded). The hosted Ubuntu 24.04 runner installed the Android emulator successfully; the UiAutomator Kids Mode smoke test (step 8) is currently in progress. Its pass/fail result is not yet available. This is not a physical-device acceptance test or a signed release APK.
 
 ## Architecture
 - One Android APK, one app module. Parent Mode and Kids Mode have separate screens, separate device bootstrap tokens and separate encrypted token storage in Android Keystore.
