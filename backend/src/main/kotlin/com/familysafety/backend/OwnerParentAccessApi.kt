@@ -36,7 +36,7 @@ data class OwnerParentAccessRequest(
 
 internal fun parentFeatureAllowed(parentId: UUID, feature: String): Boolean =
     familyDb.connection.use { c ->
-        c.prepareStatement("""SELECT COALESCE((enabled_features ? ?),true)
+        c.prepareStatement("""SELECT COALESCE((jsonb_exists(enabled_features, ?)),true)
             FROM parent_access_controls WHERE parent_device_id=? AND account_status='ACTIVE'
             UNION ALL
             SELECT true WHERE NOT EXISTS
@@ -53,7 +53,7 @@ internal fun parentKidsDeviceAllowed(parentId: UUID, kidsId: UUID, feature: Stri
             """SELECT COALESCE((SELECT device_status='ACTIVE' FROM parent_kids_device_controls
                 WHERE parent_device_id=? AND kids_device_id=?),true)"""
         else
-            """SELECT COALESCE((SELECT device_status='ACTIVE' AND (enabled_features ? ?)
+            """SELECT COALESCE((SELECT device_status='ACTIVE' AND (jsonb_exists(enabled_features, ?))
                 FROM parent_kids_device_controls WHERE parent_device_id=? AND kids_device_id=?),true)"""
         c.prepareStatement(sql).use { p ->
             if (feature == null) { p.setObject(1,parentId); p.setObject(2,kidsId) }
