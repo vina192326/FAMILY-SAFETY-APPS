@@ -58,4 +58,24 @@ class OwnerApi(context: Context) {
         JSONObject(request("/v1/private/settings/support")).optString("whatsappNumber")
     suspend fun saveSupportNumber(number: String): JSONObject =
         JSONObject(request("/v1/private/settings/support", "POST", JSONObject().put("whatsappNumber", number)))
+
+    suspend fun paymentReceiving(): JSONObject =
+        JSONObject(request("/v1/private/settings/payment-receiving"))
+
+    suspend fun savePaymentReceiving(methodType: String, displayName: String, details: JSONObject,
+                                     qrDataUri: String?, active: Boolean): JSONObject {
+        val body = JSONObject().put("methodType", methodType).put("displayName", displayName)
+            .put("details", details).put("active", active)
+        if (qrDataUri != null) body.put("qrDataUri", qrDataUri)
+        return JSONObject(request("/v1/private/settings/payment-receiving", "POST", body))
+    }
+
+    suspend fun deletePaymentReceiving(): JSONObject =
+        JSONObject(request("/v1/private/settings/payment-receiving", "DELETE"))
+
+    suspend fun paymentSubmissions(): JSONArray = JSONArray(request("/v1/private/payment-submissions"))
+    suspend fun approvePaymentSubmission(id: String): JSONObject =
+        JSONObject(request("/v1/private/payment-submissions/$id/approve", "POST", JSONObject()))
+    suspend fun rejectPaymentSubmission(id: String): JSONObject =
+        JSONObject(request("/v1/private/payment-submissions/$id/reject", "POST", JSONObject()))
 }
