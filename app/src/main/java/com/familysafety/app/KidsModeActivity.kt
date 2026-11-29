@@ -475,15 +475,15 @@ class KidsLocationShareService : Service() {
         val notification = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, channelId)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("Family Safety location sharing is active")
-                .setContentText("When paired and a valid Permit is active, your linked guardian can view the latest shared location. Open Kids Mode to stop sharing. Location is shared only with an active linked Permit.")
+                .setContentTitle("Family Safety location service is active")
+                .setContentText("Only the Kids-approved live location or location-history features are collected. Open Kids Mode to stop either feature. A valid Permit is required for data sharing.")
                 .setOngoing(true).build()
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("Family Safety location sharing is active")
-                .setContentText("Open Kids Mode to stop sharing.")
+                .setContentTitle("Family Safety location service is active")
+                .setContentText("Only Kids-approved location features are active. Open Kids Mode to stop sharing.")
                 .setOngoing(true).build()
         }
         startForeground(201, notification)
