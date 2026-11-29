@@ -18,7 +18,8 @@ import java.time.ZoneOffset
 
 private val ownerManagedParentFeatures = setOf(
     "PAIRING", "PLANS_PAYMENTS", "LIVE_LOCATION", "LOCATION_HISTORY",
-    "APP_USAGE", "DEVICE_STATUS", "SAFETY_ALERTS", "DEVICE_MANAGEMENT", "SUPPORT"
+    "APP_USAGE", "DEVICE_STATUS", "SAFETY_ALERTS", "DEVICE_MANAGEMENT", "SUPPORT",
+    "MULTI_DEVICE_LINKING", "MULTIPLE_KIDS_MANAGEMENT", "BACKGROUND_SYNC"
 )
 
 @Serializable
@@ -98,7 +99,7 @@ fun Route.ownerParentAccessRoutes() {
                 c.prepareStatement("""SELECT d.id,d.last_seen_at,
                     COALESCE(a.account_status,'ACTIVE'),
                     COALESCE(a.enabled_features,
-                      '["PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT"]'::jsonb)::text,
+                      '["PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC"]'::jsonb)::text,
                     a.note,
                     COALESCE((SELECT jsonb_agg(jsonb_build_object(
                         'kidsDeviceId',b.kids_device_id,'permitStatus',
