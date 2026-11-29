@@ -14,12 +14,12 @@ Set variables from `.env.example` in a secret manager and run `gradle run`. `DAT
 
 1. Copy the root `.env.example` to `.env`.
 2. Set a unique long `DATABASE_PASSWORD`, a random `TOKEN_PEPPER`, and generate `HISTORY_ENCRYPTION_KEY_BASE64` with `openssl rand -base64 32`.
-3. Set a real public HTTPS domain in `PUBLIC_BASE_URL`; configure a TLS reverse proxy (for example Caddy or nginx) in front of the API.
+3. **A custom domain is not required.** Deploy the API on a managed host that provides its own HTTPS hostname (for example, a provider-generated `*.onrender.com` or equivalent URL). Set `PUBLIC_BASE_URL` to that exact HTTPS hostname. The hosting provider must terminate TLS; never publish the raw API port without HTTPS.
 4. Start the database and API with `docker compose up --build -d`.
 5. Check `http://127.0.0.1:8080/health` on the server and verify Flyway versions in `flyway_schema_history`.
-6. Build the Android release only after the HTTPS API is reachable: `gradle :app:assembleRelease -PFAMILY_API_BASE_URL=https://your-real-api-domain`.
+6. Build the Android release only after the provider-generated HTTPS API URL is reachable: `gradle :app:assembleRelease -PFAMILY_API_BASE_URL=https://your-service-hostname.example`. Use the exact hostname supplied by the hosting provider; do not invent one.
 
-The Compose stack binds port 8080 to loopback only; do not expose the raw API port publicly. Terminate TLS at a reverse proxy, enable backups and monitoring, and keep `.env` out of source control. Do not enable paid plans until real Razorpay live credentials, webhook verification and payment end-to-end tests are configured. The Compose file is a deployment starting point, not proof that a cloud host or domain has been provisioned.
+The Compose stack binds port 8080 to loopback only; do not expose the raw API port publicly. Terminate TLS at a reverse proxy, enable backups and monitoring, and keep `.env` out of source control. Do not enable paid plans until real Razorpay live credentials, webhook verification and payment end-to-end tests are configured. A custom domain is optional. The app still needs a public HTTPS backend endpoint for remote Parent↔Kids pairing and sync; a provider-generated hostname is sufficient. The Compose file is only a deployment starting point, not proof that a cloud host, database, or endpoint has been provisioned. Local-only operation without a hosted endpoint cannot provide remote cross-network pairing, approvals, or sync.
 ## Implemented API
 
 - Device bootstrap for Parent and Kids; Kids bootstrap creates a 10-minute pairing OTP.
