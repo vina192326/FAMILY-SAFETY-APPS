@@ -129,8 +129,21 @@ internal object KidsPendingSyncStore {
             val item = all.optJSONObject(i) ?: continue
             val required = item.optJSONArray("requiredCapabilities") ?: JSONArray()
             var matches = false
-            for (j in 0 until required.length()) if (required.optString(j) == capability) matches = true
-            if (!matches) keep.put(item)
+            val remaining = JSONArray()
+            for (j in 0 until required.length()) {
+                val requiredCapability = required.optString(j)
+                if (requiredCapability == capability) matches = true else remaining.put(requiredCapability)
+            }
+            if (!matches) {
+                keep.put(item)
+            } else if (item.optString("path") == "/v1/kids/safety-events") {
+                // Preserve the SOS/Check-In itself; remove only coordinates whose consent was revoked.
+                val body = runCatching { JSONObject(item.optString("body")) }.getOrElse { JSONObject() }
+                body.remove("latitude")
+                body.remove("longitude")
+                item.put("body", body.toString()).put("requiredCapabilities", remaining)
+                keep.put(item)
+            }
         }
         write(context, keep)
     }
