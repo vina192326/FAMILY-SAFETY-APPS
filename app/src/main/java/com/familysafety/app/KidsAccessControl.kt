@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -166,6 +170,8 @@ private fun accessOsPermissionReady(context: Context, capability: String): Boole
     "LOCATION", "LOCATION_HISTORY" ->
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    "SAFETY_NOTIFICATIONS" -> android.os.Build.VERSION.SDK_INT < 33 ||
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     "APP_USAGE" -> runCatching {
         (context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager)
             .checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
@@ -180,6 +186,7 @@ internal fun KidsAccessControlPanel(
     onLocationChanged: (Boolean) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val capabilities = listOf(
         AccessCapability("LOCATION", "Location sharing", "Shares location only while enabled and Android location permission is granted."),
         AccessCapability("APP_USAGE", "App usage summary", "Optional usage summary; Android Usage Access and guardian approval are checked separately."),
@@ -193,8 +200,34 @@ internal fun KidsAccessControlPanel(
 
     LaunchedEffect(Unit) {
         runCatching { KidsAccessGrantStore.applyServerSnapshot(context, api.accessGrants()) }
-            .onSuccess { revision++ }
+            .onSuccess {
+                val locationReady = (KidsAccessGrantStore.active(context, "LOCATION") ||
+                    KidsAccessGrantStore.active(context, "LOCATION_HISTORY")) &&
+                    accessOsPermissionReady(context, "LOCATION")
+                onLocationChanged(locationReady)
+                revision++
+            }
             .onFailure { feedback = "Server status unavailable. Local settings are retained; sharing uploads remain subject to server authorization." }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch {
+                    runCatching { KidsAccessGrantStore.applyServerSnapshot(context, api.accessGrants()) }
+                        .onSuccess {
+                            val locationReady = (KidsAccessGrantStore.active(context, "LOCATION") ||
+                                KidsAccessGrantStore.active(context, "LOCATION_HISTORY")) &&
+                                accessOsPermissionReady(context, "LOCATION")
+                            onLocationChanged(locationReady)
+                            revision++
+                        }
+                        .onFailure { feedback = "Offline: last saved access state is shown; server status will refresh when connected." }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -217,6 +250,11 @@ internal fun KidsAccessControlPanel(
                     Text(capability.title, style = MaterialTheme.typography.titleMedium)
                     Text(capability.detail, style = MaterialTheme.typography.bodySmall)
                     Text("Status: ${KidsAccessGrantStore.statusLabel(context, capability.key)} • Duration: $duration")
+                    if (capability.key == "LOCATION" || capability.key == "LOCATION_HISTORY" ||
+                        capability.key == "APP_USAGE" || capability.key == "SAFETY_NOTIFICATIONS") {
+                        Text("Android access: ${if (accessOsPermissionReady(context, capability.key)) "Ready" else "Not granted — sharing paused"}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     Text("Expiry: ${KidsAccessGrantStore.expiryLabel(context, capability.key)}", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { menuOpen = true }) { Text("Change duration") }
