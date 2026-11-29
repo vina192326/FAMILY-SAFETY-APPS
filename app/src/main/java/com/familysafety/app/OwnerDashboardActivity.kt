@@ -202,7 +202,25 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 if (paymentMethod == "UPI" || paymentMethod == "GOOGLE_PAY_UPI") details.put("upiId", upiId.trim())
                                 if (paymentMethod == "BANK_ACCOUNT" || paymentMethod == "BUSINESS_BANK_ACCOUNT") details.put("accountName", accountName.trim()).put("accountNumber", accountNumber.trim()).put("bankName", bankName.trim()).put("ifsc", ifsc.trim())
                                 api.savePaymentReceiving(paymentMethod, paymentLabel.trim(), details, if (paymentMethod == "QR_CODE") qrDataUri else null, paymentActive)
-                                message = "Payment receiving settings saved."
+                                val persisted = api.paymentReceiving()
+                                val persistedDetails = persisted.optJSONObject("details") ?: org.json.JSONObject()
+                                val expectedQr = if (paymentMethod == "QR_CODE") qrDataUri else ""
+                                if (persisted.optString("methodType") != paymentMethod ||
+                                    persisted.optString("displayName") != paymentLabel.trim() ||
+                                    persisted.optBoolean("active") != paymentActive ||
+                                    persistedDetails.toString() != details.toString() ||
+                                    persisted.optString("qrDataUri") != expectedQr)
+                                    throw IllegalStateException("Payment settings save could not be verified from the server.")
+                                paymentMethod = persisted.optString("methodType", paymentMethod)
+                                paymentLabel = persisted.optString("displayName", paymentLabel)
+                                paymentActive = persisted.optBoolean("active")
+                                onQrDataChange(persisted.optString("qrDataUri"))
+                                upiId = persistedDetails.optString("upiId")
+                                accountName = persistedDetails.optString("accountName")
+                                accountNumber = persistedDetails.optString("accountNumber")
+                                bankName = persistedDetails.optString("bankName")
+                                ifsc = persistedDetails.optString("ifsc")
+                                message = "Payment settings saved and verified from server."
                                 refresh()
                             }.onFailure { message = it.message ?: "Payment settings could not be saved" }
                             busy = false
@@ -261,8 +279,13 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         Button(enabled = !busy && whatsapp.length in 8..15, onClick = {
                             scope.launch {
                                 busy = true
-                                runCatching { api.saveSupportNumber(whatsapp); message = "WhatsApp support number saved." }
-                                    .onFailure { message = it.message ?: "Unable to save support number" }
+                                runCatching {
+                                    api.saveSupportNumber(whatsapp)
+                                    val persisted = api.supportNumber()
+                                    if (persisted != whatsapp) throw IllegalStateException("WhatsApp number save could not be verified from the server.")
+                                    whatsapp = persisted
+                                    message = "WhatsApp support number saved and verified from server."
+                                }.onFailure { message = it.message ?: "Unable to save support number" }
                                 busy = false
                             }
                         }) { Text("Save WhatsApp number") }
