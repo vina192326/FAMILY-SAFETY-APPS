@@ -47,3 +47,6 @@ GitHub Actions verified backend/PostgreSQL integration with all 12 Flyway migrat
 
 See `docs/FINAL_REQUIREMENTS.md`, `docs/PAIRING_PAYMENT_API.md` and `backend/README.md` for details.
 \n\nKids Mode detail and permission matrix: `docs/KIDS_MODE_IMPLEMENTATION_STATUS.md`.\n
+## Google AI Studio — Kids Mode UI
+
+A separate responsive React + Vite Kids Mode design preview is available at the repository root (`src/`, `index.html`, `package.json`). Import this GitHub repository into Google AI Studio Build mode using **Add files (+) → Import from GitHub**. Setup instructions and limitations: [Google AI Studio Kids Mode guide](docs/GOOGLE_AI_STUDIO_KIDS_MODE.md). This web preview is UI-only; real Android permissions, location, SOS, pairing and Permit actions remain in the native Android app/backend and are not simulated as live services.
