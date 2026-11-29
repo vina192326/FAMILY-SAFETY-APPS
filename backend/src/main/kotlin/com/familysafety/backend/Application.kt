@@ -58,6 +58,7 @@ fun Application.module() {
         kidsAccessRoutes()
         kidsSafetyEventRoutes()
         ownerAuthenticationRoutes()
+        ownerParentAccessRoutes()
         subscriptionAndLifetimeRoutes()
         ownerControlledPaymentRoutes()
         publicSupportRoutes()
