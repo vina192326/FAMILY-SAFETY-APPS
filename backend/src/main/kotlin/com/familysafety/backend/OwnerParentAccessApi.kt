@@ -34,7 +34,7 @@ data class OwnerParentAccessRequest(
     val enabledFeatures: List<String>,
     val note: String = "",
     val confirmed: Boolean = false,
-    val displayName: String = "",
+    val displayName: String? = null,
     val temporaryDisableMinutes: Int? = null
 )
 
@@ -239,7 +239,7 @@ fun Route.ownerParentAccessRoutes() {
             val features = req.enabledFeatures.distinct()
             if (status !in setOf("ACTIVE","SUSPENDED","BLOCKED","DELETED") ||
                 features.any { it !in ownerManagedParentFeatures } || req.note.length > 240 ||
-                req.displayName.length > 100 ||
+                (req.displayName?.length ?: 0) > 100 ||
                 (req.temporaryDisableMinutes != null && req.temporaryDisableMinutes !in 1..525600) ||
                 (status in setOf("BLOCKED", "DELETED") && !req.confirmed))
                 return@put call.familyFail("PARENT_ACCESS_REQUEST_INVALID")
@@ -256,18 +256,18 @@ fun Route.ownerParentAccessRoutes() {
                         (parent_device_id,account_status,enabled_features,note,display_name,suspended_until,updated_at,updated_by)
                         VALUES(?,?,?::jsonb,?,?,?,now(),'OWNER')
                         ON CONFLICT(parent_device_id) DO UPDATE SET account_status=EXCLUDED.account_status,
-                        enabled_features=EXCLUDED.enabled_features,note=EXCLUDED.note,display_name=EXCLUDED.display_name,
+                        enabled_features=EXCLUDED.enabled_features,note=EXCLUDED.note,display_name=COALESCE(EXCLUDED.display_name,parent_access_controls.display_name),
                         suspended_until=EXCLUDED.suspended_until,updated_at=now(),updated_by='OWNER'""").use { p ->
                         p.setObject(1,parentId); p.setString(2,status)
                         p.setString(3,Json.encodeToString(features)); p.setString(4,req.note.trim())
-                        p.setString(5,req.displayName.trim()); p.setObject(6,suspendedUntil); p.executeUpdate()
+                        p.setString(5,req.displayName?.trim()); p.setObject(6,suspendedUntil); p.executeUpdate()
                     }
                     c.prepareStatement("""INSERT INTO owner_access_audit(action,target_type,parent_device_id,details)
                         VALUES('PARENT_ACCESS_UPDATED','PARENT',?,?::jsonb)""").use { p ->
                         p.setObject(1, parentId)
                         p.setString(2, Json.encodeToString(mapOf(
                             "accountStatus" to status, "enabledFeatures" to features, "note" to req.note.trim(),
-                            "displayName" to req.displayName.trim(), "suspendedUntil" to suspendedUntil?.toString()
+                            "displayName" to req.displayName?.trim(), "suspendedUntil" to suspendedUntil?.toString()
                         )))
                         p.executeUpdate()
                     }
