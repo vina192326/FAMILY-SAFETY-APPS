@@ -82,12 +82,27 @@ fun Route.historyApiRoutes() {
                 ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             val req = runCatching { call.receive<HistoryIngestRequest>() }.getOrNull()
                 ?: return@post call.familyFail("INVALID_HISTORY_REQUEST")
-            if (req.recordType !in setOf("LOCATION", "APP_USAGE", "TELEMETRY", "MEDIA"))
+            if (req.recordType !in setOf("LOCATION", "APP_USAGE", "TELEMETRY"))
                 return@post call.familyFail("HISTORY_TYPE_INVALID")
             if (req.payloadJson.toByteArray().size !in 1..HISTORY_MAX_BYTES)
                 return@post call.familyFail("HISTORY_PAYLOAD_SIZE_INVALID", HttpStatusCode.PayloadTooLarge)
             val occurred = runCatching { Instant.parse(req.occurredAt) }.getOrNull()
                 ?: return@post call.familyFail("HISTORY_TIMESTAMP_INVALID")
+            val requiredCapability = when (req.recordType) {
+                "LOCATION" -> "LOCATION_HISTORY"
+                "APP_USAGE" -> "APP_USAGE"
+                else -> "DEVICE_STATUS"
+            }
+            val grantActive = familyDb.connection.use { c ->
+                c.prepareStatement("""SELECT 1 FROM kids_access_grants
+                    WHERE kids_device_id=? AND capability=? AND grant_state='ACTIVE'
+                      AND (expires_at IS NULL OR expires_at>now())
+                      AND (guardian_required=false OR guardian_approved_at IS NOT NULL)""").use { p ->
+                    p.setObject(1,kidsId); p.setString(2,requiredCapability)
+                    p.executeQuery().use { it.next() }
+                }
+            }
+            if (!grantActive) return@post call.familyFail("HISTORY_ACCESS_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
             val parentId = familyDb.connection.use { c ->
                 c.prepareStatement(
                     """SELECT b.parent_device_id FROM device_bindings b
