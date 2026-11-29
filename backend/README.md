@@ -17,7 +17,7 @@ Apply SQL migrations in filename order:
 10. `db/migration/V010__kids_access_grant_audit.sql`
 11. `db/migration/V011__kids_safety_events.sql`
 
-The repository does not yet include an automatic migration runner. Apply migrations with your PostgreSQL migration process before starting the API. Add subscription plans explicitly; no plan prices have been invented. Amounts are in paise; duration units are MINUTES, HOURS, DAYS, MONTHS or YEARS; `capabilities` is a JSON array.
+Flyway migrations V001–V012 are packaged under `src/main/resources/db/migration/` and run automatically at backend startup before API routes are served. Flyway records applied versions in `flyway_schema_history`, validates migration checksums, and stops startup if a migration fails. Back up the production database before deploying a migration-changing release. The original SQL files remain in `db/migration/` as the source audit trail. Add subscription plans explicitly; no plan prices have been invented. Amounts are in paise; duration units are MINUTES, HOURS, DAYS, MONTHS or YEARS; `capabilities` is a JSON array.
 
 ## Run
 
