@@ -58,6 +58,7 @@ fun Application.module() {
         kidsAccessRoutes()
         kidsSafetyEventRoutes()
         ownerAuthenticationRoutes()
+        publicSupportRoutes()
         get("/health") {
             call.respond(mapOf("status" to "ok"))
         }
