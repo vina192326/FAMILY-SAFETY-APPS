@@ -199,7 +199,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         val account = parentAccounts.optJSONObject(index) ?: org.json.JSONObject()
                         val parentId = account.optString("parentDeviceId")
                         val currentFeatures = account.optJSONArray("enabledFeatures") ?: JSONArray()
-                        val featureKeys = listOf("PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT")
+                        val featureKeys = listOf("PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC")
                         val featureLabels = mapOf(
                             "PAIRING" to "Parent / Kids Pairing",
                             "PLANS_PAYMENTS" to "Plans & Payments",
@@ -209,7 +209,10 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             "DEVICE_STATUS" to "Device Health / Status",
                             "SAFETY_ALERTS" to "Emergency / Safety Alerts",
                             "DEVICE_MANAGEMENT" to "Device Management",
-                            "SUPPORT" to "Support"
+                            "SUPPORT" to "Support",
+                            "MULTI_DEVICE_LINKING" to "Multi-Device Linking",
+                            "MULTIPLE_KIDS_MANAGEMENT" to "Multiple Kids Management",
+                            "BACKGROUND_SYNC" to "Background Synchronization"
                         )
                         val selected = remember(parentId, currentFeatures.toString()) {
                             mutableStateListOf<String>().apply {
