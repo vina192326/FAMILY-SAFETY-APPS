@@ -102,7 +102,8 @@ internal object KidsAccessGrantStore {
 
     fun setServerExpiry(context: Context, capability: String, expiresAt: String?) {
         val expiry = if (expiresAt.isNullOrBlank() || expiresAt == "null") 0L
-            else runCatching { Instant.parse(expiresAt).toEpochMilli() }.getOrDefault(0L)
+            else runCatching { java.time.OffsetDateTime.parse(expiresAt).toInstant().toEpochMilli() }
+                .getOrElse { runCatching { Instant.parse(expiresAt).toEpochMilli() }.getOrDefault(0L) }
         prefs(context).edit().putLong("${capability}_expires_at", expiry).apply()
     }
 
