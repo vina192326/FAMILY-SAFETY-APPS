@@ -118,40 +118,53 @@ fun Route.kidsAccessRoutes() {
                 "START" -> if (guardianRequired && !previouslyApproved) "PENDING_GUARDIAN" else "ACTIVE"
                 else -> "STOPPED" // CHANGE_DURATION preserves an existing state in the upsert below.
             }
-            familyDb.connection.use { c ->
-                c.prepareStatement("""
-                    INSERT INTO kids_access_grants(kids_device_id,capability,duration_code,grant_state,guardian_required,
-                      guardian_approved_at,granted_at,expires_at,stopped_at,updated_at,version)
-                    VALUES(?,?,?,?,?,NULL,?,?,?,now(),1)
-                    ON CONFLICT(kids_device_id,capability) DO UPDATE SET
-                      duration_code=EXCLUDED.duration_code,
-                      grant_state=CASE
-                        WHEN ?='CHANGE_DURATION' THEN
-                          CASE WHEN kids_access_grants.grant_state='ACTIVE'
-                            AND EXCLUDED.expires_at IS NOT NULL AND EXCLUDED.expires_at<=now() THEN 'EXPIRED'
-                            ELSE kids_access_grants.grant_state END
-                        WHEN EXCLUDED.grant_state='ACTIVE' AND kids_access_grants.guardian_required
-                          AND kids_access_grants.guardian_approved_at IS NULL THEN 'PENDING_GUARDIAN'
-                        ELSE EXCLUDED.grant_state END,
-                      granted_at=CASE WHEN EXCLUDED.grant_state='ACTIVE' THEN now() ELSE kids_access_grants.granted_at END,
-                      expires_at=EXCLUDED.expires_at,
-                      stopped_at=CASE WHEN ?='STOP' THEN now()
-                        WHEN ?='CHANGE_DURATION' THEN kids_access_grants.stopped_at ELSE NULL END,
-                      updated_at=now(),version=kids_access_grants.version+1
-                """.trimIndent()).use { p ->
-                    p.setObject(1,kidsId); p.setString(2,capability); p.setString(3,req.durationCode)
-                    p.setString(4,state); p.setBoolean(5,guardianRequired)
-                    p.setObject(6,if (state == "ACTIVE") java.time.OffsetDateTime.ofInstant(now,ZoneOffset.UTC) else null)
-                    p.setObject(7,expiry?.let { java.time.OffsetDateTime.ofInstant(it,ZoneOffset.UTC) })
-                    p.setObject(8,if (state == "STOPPED" && req.action == "STOP") java.time.OffsetDateTime.ofInstant(now,ZoneOffset.UTC) else null)
-                    p.setString(9,req.action)
-                    p.setString(10,req.action)
-                    p.setString(11,req.action)
-                    p.executeUpdate()
-                }
+            val saved = familyDb.connection.use { c ->
+                c.autoCommit = false
+                try {
+                    c.prepareStatement("""
+                        INSERT INTO kids_access_grants(kids_device_id,capability,duration_code,grant_state,guardian_required,
+                          guardian_approved_at,granted_at,expires_at,stopped_at,updated_at,version)
+                        VALUES(?,?,?,?,?,NULL,?,?,?,now(),1)
+                        ON CONFLICT(kids_device_id,capability) DO UPDATE SET
+                          duration_code=EXCLUDED.duration_code,
+                          grant_state=CASE
+                            WHEN ?='CHANGE_DURATION' THEN
+                              CASE WHEN kids_access_grants.grant_state='ACTIVE'
+                                AND EXCLUDED.expires_at IS NOT NULL AND EXCLUDED.expires_at<=now() THEN 'EXPIRED'
+                                ELSE kids_access_grants.grant_state END
+                            WHEN EXCLUDED.grant_state='ACTIVE' AND kids_access_grants.guardian_required
+                              AND kids_access_grants.guardian_approved_at IS NULL THEN 'PENDING_GUARDIAN'
+                            ELSE EXCLUDED.grant_state END,
+                          granted_at=CASE WHEN EXCLUDED.grant_state='ACTIVE' THEN now() ELSE kids_access_grants.granted_at END,
+                          expires_at=EXCLUDED.expires_at,
+                          stopped_at=CASE WHEN ?='STOP' THEN now()
+                            WHEN ?='CHANGE_DURATION' THEN kids_access_grants.stopped_at ELSE NULL END,
+                          updated_at=now(),version=kids_access_grants.version+1
+                    """.trimIndent()).use { p ->
+                        p.setObject(1,kidsId); p.setString(2,capability); p.setString(3,req.durationCode)
+                        p.setString(4,state); p.setBoolean(5,guardianRequired)
+                        p.setObject(6,if (state == "ACTIVE") java.time.OffsetDateTime.ofInstant(now,ZoneOffset.UTC) else null)
+                        p.setObject(7,expiry?.let { java.time.OffsetDateTime.ofInstant(it,ZoneOffset.UTC) })
+                        p.setObject(8,if (state == "STOPPED" && req.action == "STOP") java.time.OffsetDateTime.ofInstant(now,ZoneOffset.UTC) else null)
+                        p.setString(9,req.action); p.setString(10,req.action); p.setString(11,req.action)
+                        p.executeUpdate()
+                    }
+                    val actual = c.prepareStatement("SELECT grant_state,expires_at,version FROM kids_access_grants WHERE kids_device_id=? AND capability=?").use { p ->
+                        p.setObject(1,kidsId); p.setString(2,capability)
+                        p.executeQuery().use { r -> check(r.next()); Triple(r.getString(1),r.getObject(2)?.toString(),r.getLong(3)) }
+                    }
+                    c.prepareStatement("""INSERT INTO kids_access_grant_audit
+                        (kids_device_id,capability,actor_device_id,actor_role,action,duration_code,resulting_state)
+                        VALUES(?,?,?,'KIDS',?,?,?)""").use { p ->
+                        p.setObject(1,kidsId); p.setString(2,capability); p.setObject(3,kidsId)
+                        p.setString(4,req.action); p.setString(5,req.durationCode); p.setString(6,actual.first); p.executeUpdate()
+                    }
+                    c.commit()
+                    actual
+                } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
             }
-            call.respond(mapOf("status" to state, "capability" to capability, "durationCode" to req.durationCode,
-                "expiresAt" to expiry?.toString(), "pairingChanged" to false))
+            call.respond(mapOf("status" to saved.first, "capability" to capability, "durationCode" to req.durationCode,
+                "expiresAt" to saved.second, "version" to saved.third, "pairingChanged" to false))
         }
 
         get("/parent/access-grants") {
