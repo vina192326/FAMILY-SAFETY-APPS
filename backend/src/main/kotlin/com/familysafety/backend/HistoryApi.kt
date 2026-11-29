@@ -165,11 +165,11 @@ fun Route.historyApiRoutes() {
                         c.prepareStatement(
                             """UPDATE history_records SET viewed_at=COALESCE(viewed_at,now()),
                                delete_at=CASE WHEN viewed_at IS NULL THEN now()+interval '24 hours' ELSE delete_at END
-                               WHERE parent_device_id=? AND kids_device_id=? AND deleted_at IS NULL"""
+                               WHERE parent_device_id=? AND kids_device_id=? AND deleted_at IS NULL AND delete_at>now()"""
                         ).use { p -> p.setObject(1, parentId); p.setObject(2, kidsId); p.executeUpdate() }
                         val result = c.prepareStatement(
                             """SELECT id,record_type,occurred_at,viewed_at,delete_at,payload_iv,payload_ciphertext
-                               FROM history_records WHERE parent_device_id=? AND kids_device_id=? AND deleted_at IS NULL
+                               FROM history_records WHERE parent_device_id=? AND kids_device_id=? AND deleted_at IS NULL AND delete_at>now()
                                ORDER BY occurred_at DESC"""
                         ).use { p ->
                             p.setObject(1, parentId); p.setObject(2, kidsId)
