@@ -123,6 +123,14 @@ class ParentApi(private val context: Context) {
     suspend fun permitRenewalHistory(): JSONArray =
         JSONArray(request("/v1/parent/permit-renewals"))
 
+    suspend fun paymentReceiving(pairingSessionId: String): JSONObject =
+        JSONObject(request("/v1/parent/payment-receiving?pairingSessionId=$pairingSessionId"))
+
+    suspend fun submitManualPayment(planId: String, pairingSessionId: String, transactionId: String): JSONObject =
+        JSONObject(request("/v1/parent/payment-submissions", "POST",
+            JSONObject().put("planId", planId).put("pairingSessionId", pairingSessionId)
+                .put("transactionId", transactionId)))
+
     suspend fun createPaymentOrder(planId: String, pairingSessionId: String): JSONObject =
         JSONObject(request("/v1/parent/payments/orders", "POST",
             JSONObject().put("planId", planId).put("pairingSessionId", pairingSessionId)))
