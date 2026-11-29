@@ -30,7 +30,8 @@ import java.util.UUID
     val permitId: String, val permitCode: String, val plan: String,
     val status: String, val activatedAt: String, val expiresAt: String?,
     val remainingSeconds: Long?, val isLifetime: Boolean,
-    val renewalRequired: Boolean
+    val renewalRequired: Boolean, val expiryLabel: String,
+    val renewalLabel: String, val permitStatus: String
 )
 
 private fun validPlanDuration(value: Int, unit: String): Boolean = when (unit.uppercase()) {
@@ -206,7 +207,10 @@ fun Route.subscriptionAndLifetimeRoutes() {
                                 (OffsetDateTime.parse(expiry).toEpochSecond() - OffsetDateTime.now(ZoneOffset.UTC).toEpochSecond()).coerceAtLeast(0)
                             add(PermitStatusResponse(r.getObject(1).toString(),r.getString(2),r.getString(3),
                                 when { revoked -> "REVOKED"; expired -> "EXPIRED"; else -> "ACTIVE" },
-                                r.getObject(4).toString(),expiry,remaining,lifetime,!lifetime && (expired || remaining == 0L)))
+                                r.getObject(4).toString(),expiry,remaining,lifetime,!lifetime && (expired || remaining == 0L),
+                                if (lifetime) "NEVER" else expiry.orEmpty(),
+                                if (lifetime) "NOT REQUIRED" else if (expired || remaining == 0L) "RENEWAL REQUIRED" else "AVAILABLE",
+                                if (lifetime && !revoked) "VERIFIED" else when { revoked -> "REVOKED"; expired -> "EXPIRED"; else -> "ACTIVE" }))
                         }
                     } }
                 }
