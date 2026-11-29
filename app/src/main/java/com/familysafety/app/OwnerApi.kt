@@ -54,6 +54,13 @@ class OwnerApi(context: Context) {
             JSONObject().put("name", name).put("amountPaise", amountPaise)
                 .put("durationValue", value).put("durationUnit", unit).put("active", active)))
     suspend fun lifetimeRequests(): JSONArray = JSONArray(request("/v1/private/lifetime-requests"))
+    suspend fun freeAccessGrants(): JSONArray = JSONArray(request("/v1/private/free-access-grants"))
+    suspend fun grantFreeAccess(parentDeviceId: String, kidsDeviceId: String, durationValue: Int, durationUnit: String): JSONObject =
+        JSONObject(request("/v1/private/free-access-grants", "POST",
+            JSONObject().put("parentDeviceId",parentDeviceId).put("kidsDeviceId",kidsDeviceId)
+                .put("durationValue",durationValue).put("durationUnit",durationUnit)))
+    suspend fun revokeFreeAccess(permitId: String): JSONObject =
+        JSONObject(request("/v1/private/free-access-grants/$permitId/revoke", "POST", JSONObject()))
     suspend fun approveLifetime(id: String): JSONObject =
         JSONObject(request("/v1/private/lifetime-requests/$id/approve", "POST", JSONObject()))
     suspend fun rejectLifetime(id: String): JSONObject =
