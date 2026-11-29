@@ -81,25 +81,36 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
         }
     }
 
-    override fun onPaymentSuccess(razorpayPaymentID: String?, paymentData: PaymentData?) {
-        val localOrderId = getSharedPreferences("family_parent", MODE_PRIVATE)
-            .getString("pending_payment_order_id", "").orEmpty()
-        val paymentId = paymentData?.paymentId ?: razorpayPaymentID.orEmpty()
-        val signature = paymentData?.signature.orEmpty()
+    private fun verifyPendingPayment() {
+        val prefs = getSharedPreferences("family_parent", MODE_PRIVATE)
+        val localOrderId = prefs.getString("pending_payment_order_id", "").orEmpty()
+        val paymentId = prefs.getString("pending_payment_id", "").orEmpty()
+        val signature = prefs.getString("pending_payment_signature", "").orEmpty()
         lifecycleScope.launch {
             runCatching {
                 check(localOrderId.isNotBlank() && paymentId.isNotBlank() && signature.isNotBlank()) {
-                    "Payment callback is missing verification details."
+                    "No payment verification is pending on this device."
                 }
                 ParentApi(this@MainActivity).verifyPayment(localOrderId, paymentId, signature)
             }.onSuccess { result ->
-                getSharedPreferences("family_parent", MODE_PRIVATE).edit()
-                    .remove("pending_payment_order_id").putString("last_permit_code", result.optString("permitCode")).apply()
+                prefs.edit().remove("pending_payment_order_id").remove("pending_payment_id")
+                    .remove("pending_payment_signature").putString("last_permit_code", result.optString("permitCode")).apply()
                 Toast.makeText(this@MainActivity, "Payment verified. Permit ${result.optString("permitCode")} is active.", Toast.LENGTH_LONG).show()
             }.onFailure { error ->
-                Toast.makeText(this@MainActivity, "Payment received but verification is pending. Do not pay again. ${error.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Verification is still pending. Do not pay again; retry verification later. ${error.message}", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    fun retryPendingPaymentVerification() = verifyPendingPayment()
+
+    override fun onPaymentSuccess(razorpayPaymentID: String?, paymentData: PaymentData?) {
+        val paymentId = paymentData?.paymentId ?: razorpayPaymentID.orEmpty()
+        val signature = paymentData?.signature.orEmpty()
+        getSharedPreferences("family_parent", MODE_PRIVATE).edit()
+            .putString("pending_payment_id", paymentId)
+            .putString("pending_payment_signature", signature).apply()
+        verifyPendingPayment()
     }
 
     override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
@@ -630,6 +641,10 @@ Permit activates only after server verification.""")
                         if (activity != null) activity.launchRazorpay(order)
                         else message = "Open this screen in the Parent app to continue."
                     }) { Text("Pay securely with Razorpay") }
+                    OutlinedButton(onClick = {
+                        val activity = context as? MainActivity
+                        if (activity != null) activity.retryPendingPaymentVerification()
+                    }) { Text("Retry payment verification (do not pay again)") }
                 } }
             }
             "Live Family Data" -> {
