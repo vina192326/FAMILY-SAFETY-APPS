@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.app.PendingIntent
 import android.content.Intent
 import android.app.Service
 import android.app.Notification
@@ -76,6 +78,9 @@ class KidsModeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         KidsSyncScheduler.enqueue(this)
+        lifecycleScope.launch {
+            runCatching { KidsApi(this@KidsModeActivity).uploadPermissions(permissionSnapshot(this@KidsModeActivity)) }
+        }
     }
 }
 
@@ -509,6 +514,10 @@ class KidsLocationShareService : Service() {
     private lateinit var api: KidsApi
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
+            if (!permissionGranted(this@KidsLocationShareService, "LOCATION_FOREGROUND")) {
+                stopSelf()
+                return
+            }
             val liveLocationActive = KidsAccessGrantStore.active(this@KidsLocationShareService, "LOCATION")
             val locationHistoryActive = KidsAccessGrantStore.active(this@KidsLocationShareService, "LOCATION_HISTORY")
             if (!liveLocationActive && !locationHistoryActive) {
@@ -537,9 +546,7 @@ class KidsLocationShareService : Service() {
                         api.uploadHistory("LOCATION", captured, JSONObject()
                             .put("latitude", location.latitude)
                             .put("longitude", location.longitude)
-                            .put("accuracyMeters", location.accuracy.toDouble())
-                            .put("batteryPercent", payload.opt("batteryPercent"))
-                            .put("networkType", payload.optString("networkType")))
+                            .put("accuracyMeters", location.accuracy.toDouble()))
                     }
                     if (KidsAccessGrantStore.active(this@KidsLocationShareService, "APP_USAGE") && payload.has("foregroundAppLabel")) {
                         api.uploadHistory("APP_USAGE", captured, JSONObject().put("foregroundAppLabel", payload.optString("foregroundAppLabel")))
@@ -562,18 +569,24 @@ class KidsLocationShareService : Service() {
             val channel = NotificationChannel(channelId, "Family location sharing", NotificationManager.IMPORTANCE_LOW)
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
         }
+        val stopIntent = Intent(this, KidsLocationStopReceiver::class.java).setAction(KidsLocationStopReceiver.ACTION_STOP)
+        val stopPendingIntent = PendingIntent.getBroadcast(
+            this, 202, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, channelId)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                 .setContentTitle("Family Safety location service is active")
-                .setContentText("Only the Kids-approved live location or location-history features are collected. Open Kids Mode to stop either feature. A valid Permit is required for data sharing.")
+                .setContentText("Only Kids-approved location features are collected. Use Stop sharing to pause both. A valid Permit is required for uploads.")
+                .addAction(android.R.drawable.ic_media_pause, "Stop sharing", stopPendingIntent)
                 .setOngoing(true).build()
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                 .setContentTitle("Family Safety location service is active")
-                .setContentText("Only Kids-approved location features are active. Open Kids Mode to stop sharing.")
+                .setContentText("Only Kids-approved location features are active. Use Stop sharing to pause both.")
+                .addAction(android.R.drawable.ic_media_pause, "Stop sharing", stopPendingIntent)
                 .setOngoing(true).build()
         }
         startForeground(201, notification)
@@ -610,4 +623,43 @@ class KidsLocationShareService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+}
+
+
+internal class KidsLocationStopReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != ACTION_STOP) return
+        KidsAccessGrantStore.setEnabled(context, "LOCATION", false)
+        KidsAccessGrantStore.setPending(context, "LOCATION", false)
+        KidsAccessGrantStore.setEnabled(context, "LOCATION_HISTORY", false)
+        KidsAccessGrantStore.setPending(context, "LOCATION_HISTORY", false)
+        KidsPendingSyncStore.discardForCapability(context, "LOCATION")
+        KidsPendingSyncStore.discardForCapability(context, "LOCATION_HISTORY")
+        context.stopService(Intent(context, KidsLocationShareService::class.java))
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val api = KidsApi(context)
+                runCatching { api.changeAccessGrant("LOCATION", KidsAccessGrantStore.durationCode(context, "LOCATION"), "STOP") }
+                runCatching { api.changeAccessGrant("LOCATION_HISTORY", KidsAccessGrantStore.durationCode(context, "LOCATION_HISTORY"), "STOP") }
+            } finally { pendingResult.finish() }
+        }
+    }
+
+    companion object { const val ACTION_STOP = "com.familysafety.app.STOP_LOCATION_SHARING" }
+}
+
+internal class KidsLocationBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        val locationEnabled = KidsAccessGrantStore.active(context, "LOCATION") ||
+            KidsAccessGrantStore.active(context, "LOCATION_HISTORY")
+        val backgroundAllowed = Build.VERSION.SDK_INT < 29 ||
+            context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (locationEnabled && backgroundAllowed && permissionGranted(context, "LOCATION_FOREGROUND")) {
+            runCatching { context.startForegroundService(Intent(context, KidsLocationShareService::class.java)) }
+        }
+        KidsSyncScheduler.schedulePeriodic(context)
+        KidsSyncScheduler.enqueue(context)
+    }
 }
