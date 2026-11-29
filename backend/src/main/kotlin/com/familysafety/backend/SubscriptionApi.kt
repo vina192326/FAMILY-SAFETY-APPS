@@ -36,7 +36,7 @@ import java.util.UUID
     val renewalLabel: String, val permitStatus: String
 )
 
-private fun validPlanDuration(value: Int, unit: String): Boolean = when (unit.uppercase()) {
+internal fun validPlanDuration(value: Int, unit: String): Boolean = when (unit.uppercase()) {
     "MINUTES" -> value in 60..1_051_200
     "HOURS" -> value in 1..17_520
     "DAYS" -> value in 1..730
