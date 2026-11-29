@@ -357,6 +357,14 @@ internal fun collectKidsTelemetry(context: Context, backgroundWorker: Boolean = 
                 else -> "other"
             }
         }.getOrDefault("unknown"))
+        payload.put("screenState", runCatching {
+            val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            if (power.isInteractive) "interactive" else "screen_off"
+        }.getOrDefault("unknown"))
+        payload.put("networkValidated", runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        }.getOrDefault(false))
     }
     if (KidsAccessGrantStore.active(context, "LOCATION") && permissionGranted(context, "LOCATION_FOREGROUND") &&
         (!backgroundWorker || permissionGranted(context, "LOCATION_BACKGROUND"))) {
