@@ -33,7 +33,7 @@ class OwnerDashboardActivity : ComponentActivity() {
                 qrDataUri = "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
             }.onFailure { android.widget.Toast.makeText(this, it.message ?: "QR image could not be loaded", android.widget.Toast.LENGTH_LONG).show() }
         }
-        setContent { OwnerDashboard(api, qrDataUri, { qrPicker.launch("image/*") }, { qrDataUri = it }) }
+        setContent { OwnerDashboard(api, qrDataUri, { qrPicker.launch("image/*") }, { qrDataUri = "" }) }
     }
 }
 
