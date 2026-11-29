@@ -35,7 +35,7 @@ See [Parent Mode implementation status](docs/PARENT_MODE_IMPLEMENTATION_STATUS.m
 
 ## Build and release status
 
-GitHub Actions verified an Android debug APK build (run 46219062821) and backend/PostgreSQL migration integration build (run 46219080872). The debug APK is a CI artifact; emulator/physical-device installation and end-to-end tests are still pending. The app API base URL is configurable through `FAMILY_API_BASE_URL`. Debug builds retain a placeholder for CI; release builds now refuse to compile unless a real HTTPS URL is supplied. A Dockerfile and Compose PostgreSQL/API stack are provided as a deployment starting point. No cloud host/domain, production secrets, release signing key or Play-ready package is provisioned.
+GitHub Actions verified an Android debug APK build (run 46219062821), backend/PostgreSQL integration with all 12 Flyway migrations (run 46219309745), and the backend Docker image build (run 46219872697). The debug APK is a CI artifact; emulator/physical-device installation and end-to-end tests are still pending. The app API base URL is configurable through `FAMILY_API_BASE_URL`. Debug builds retain a placeholder for CI; release builds now refuse to compile unless a real HTTPS URL is supplied. A Dockerfile and Compose PostgreSQL/API stack are provided as a deployment starting point. No cloud host/domain, production secrets, release signing key or Play-ready package is provisioned.
 
 ## Security invariants
 
