@@ -20,6 +20,13 @@ private val ownerManagedParentFeatures = setOf(
 )
 
 @Serializable
+data class OwnerKidsDeviceAccessRequest(
+    val deviceStatus: String,
+    val enabledFeatures: List<String> = listOf("LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS"),
+    val note: String = ""
+)
+
+@Serializable
 data class OwnerParentAccessRequest(
     val accountStatus: String,
     val enabledFeatures: List<String>,
@@ -36,6 +43,21 @@ internal fun parentFeatureAllowed(parentId: UUID, feature: String): Boolean =
               (SELECT 1 FROM parent_access_controls WHERE parent_device_id=?)
             LIMIT 1""").use { p ->
             p.setString(1, feature); p.setObject(2, parentId); p.setObject(3, parentId)
+            p.executeQuery().use { r -> r.next() && r.getBoolean(1) }
+        }
+    }
+
+internal fun parentKidsDeviceAllowed(parentId: UUID, kidsId: UUID, feature: String? = null): Boolean =
+    familyDb.connection.use { c ->
+        val sql = if (feature == null)
+            """SELECT COALESCE((SELECT device_status='ACTIVE' FROM parent_kids_device_controls
+                WHERE parent_device_id=? AND kids_device_id=?),true)"""
+        else
+            """SELECT COALESCE((SELECT device_status='ACTIVE' AND (enabled_features ? ?)
+                FROM parent_kids_device_controls WHERE parent_device_id=? AND kids_device_id=?),true)"""
+        c.prepareStatement(sql).use { p ->
+            if (feature == null) { p.setObject(1,parentId); p.setObject(2,kidsId) }
+            else { p.setString(1,feature); p.setObject(2,parentId); p.setObject(3,kidsId) }
             p.executeQuery().use { r -> r.next() && r.getBoolean(1) }
         }
     }
@@ -112,6 +134,91 @@ fun Route.ownerParentAccessRoutes() {
                 }
             }
             call.respond(rows)
+        }
+
+        get("/{parentDeviceId}/kids") {
+            if (!ownerSessionValid(call)) return@get call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val parentId = call.parameters["parentDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                ?: return@get call.familyFail("PARENT_DEVICE_ID_INVALID")
+            val rows = familyDb.connection.use { db ->
+                db.prepareStatement("""SELECT b.kids_device_id,
+                    COALESCE(x.device_status,'ACTIVE'),
+                    COALESCE(x.enabled_features,'["LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS"]'::jsonb)::text,
+                    x.note,p.public_code,sp.name,
+                    CASE WHEN p.is_lifetime THEN 'NEVER' ELSE p.expires_at::text END,
+                    CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL THEN 'REVOKED'
+                         WHEN NOT p.is_lifetime AND p.expires_at<=now() THEN 'EXPIRED' ELSE 'ACTIVE' END
+                    FROM device_bindings b JOIN permits p ON p.id=b.permit_id
+                    JOIN subscription_plans sp ON sp.id=p.plan_id
+                    LEFT JOIN parent_kids_device_controls x ON x.parent_device_id=b.parent_device_id AND x.kids_device_id=b.kids_device_id
+                    WHERE b.parent_device_id=? ORDER BY b.bound_at DESC""").use { p ->
+                    p.setObject(1,parentId)
+                    p.executeQuery().use { r -> buildList {
+                        while (r.next()) add(mapOf(
+                            "kidsDeviceId" to r.getObject(1).toString(), "deviceStatus" to r.getString(2),
+                            "enabledFeatures" to Json.decodeFromString<List<String>>(r.getString(3)),
+                            "note" to (r.getString(4) ?: ""), "permitCode" to r.getString(5),
+                            "planName" to r.getString(6), "expiresAt" to r.getString(7), "permitStatus" to r.getString(8)
+                        ))
+                    } }
+                }
+            }
+            call.respond(rows)
+        }
+
+        put("/{parentDeviceId}/kids/{kidsDeviceId}") {
+            if (!ownerSessionValid(call)) return@put call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val parentId = call.parameters["parentDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                ?: return@put call.familyFail("PARENT_DEVICE_ID_INVALID")
+            val kidsId = call.parameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                ?: return@put call.familyFail("KIDS_DEVICE_ID_INVALID")
+            val req = runCatching { call.receive<OwnerKidsDeviceAccessRequest>() }.getOrNull()
+                ?: return@put call.familyFail("DEVICE_ACCESS_REQUEST_INVALID")
+            val status = req.deviceStatus.uppercase()
+            val allowedFeatures = setOf("LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS")
+            val features = req.enabledFeatures.distinct()
+            if (status !in setOf("ACTIVE","SUSPENDED","BLOCKED","REMOVED") ||
+                features.any { it !in allowedFeatures } || req.note.length > 240)
+                return@put call.familyFail("DEVICE_ACCESS_REQUEST_INVALID")
+            val changed = familyDb.connection.use { db ->
+                db.autoCommit = false
+                try {
+                    val linked = db.prepareStatement("""SELECT 1 FROM device_bindings
+                        WHERE parent_device_id=? AND kids_device_id=?""").use { p ->
+                        p.setObject(1,parentId); p.setObject(2,kidsId); p.executeQuery().use { it.next() }
+                    }
+                    if (!linked) { db.rollback(); return@use false }
+                    db.prepareStatement("""INSERT INTO parent_kids_device_controls
+                        (parent_device_id,kids_device_id,device_status,enabled_features,note,updated_at,updated_by)
+                        VALUES(?,?,?,?::jsonb,?,now(),'OWNER')
+                        ON CONFLICT(parent_device_id,kids_device_id) DO UPDATE SET
+                        device_status=EXCLUDED.device_status,enabled_features=EXCLUDED.enabled_features,
+                        note=EXCLUDED.note,updated_at=now(),updated_by='OWNER'""").use { p ->
+                        p.setObject(1,parentId); p.setObject(2,kidsId); p.setString(3,status)
+                        p.setString(4,Json.encodeToString(features)); p.setString(5,req.note.trim()); p.executeUpdate()
+                    }
+                    if (status == "REMOVED") {
+                        db.prepareStatement("""UPDATE device_bindings SET revoked_at=COALESCE(revoked_at,now())
+                            WHERE parent_device_id=? AND kids_device_id=?""").use { p ->
+                            p.setObject(1,parentId); p.setObject(2,kidsId); p.executeUpdate()
+                        }
+                        db.prepareStatement("""UPDATE permits SET revoked_at=COALESCE(revoked_at,now())
+                            WHERE parent_device_id=? AND kids_device_id=?""").use { p ->
+                            p.setObject(1,parentId); p.setObject(2,kidsId); p.executeUpdate()
+                        }
+                    }
+                    db.prepareStatement("""INSERT INTO owner_access_audit(action,target_type,parent_device_id,kids_device_id,details)
+                        VALUES('KIDS_DEVICE_ACCESS_UPDATED','KIDS_DEVICE',?,?,?::jsonb)""").use { p ->
+                        p.setObject(1,parentId); p.setObject(2,kidsId)
+                        p.setString(3,Json.encodeToString(mapOf("deviceStatus" to status,"enabledFeatures" to features,"note" to req.note.trim())))
+                        p.executeUpdate()
+                    }
+                    db.commit(); true
+                } catch (e: Exception) { db.rollback(); throw e } finally { db.autoCommit = true }
+            }
+            if (!changed) return@put call.familyFail("DEVICE_NOT_LINKED", HttpStatusCode.NotFound)
+            call.respond(mapOf("status" to "UPDATED","parentDeviceId" to parentId.toString(),
+                "kidsDeviceId" to kidsId.toString(),"deviceStatus" to status,"enabledFeatures" to features))
         }
 
         put("/{parentDeviceId}") {
