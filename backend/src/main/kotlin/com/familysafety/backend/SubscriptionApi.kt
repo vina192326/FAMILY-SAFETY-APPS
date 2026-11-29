@@ -26,6 +26,7 @@ import java.util.UUID
     val isPublic: Boolean = true
 )
 @Serializable data class ParentLifetimeRequest(val pairingSessionId: String)
+@Serializable data class PermitRenewalSummary(val previousPermitCode: String, val replacementPermitCode: String, val planName: String, val amountPaise: Long, val currency: String, val renewedAt: String)
 @Serializable data class OwnerPlanSummary(val id: String, val name: String, val amountPaise: Long, val currency: String, val durationValue: Int, val durationUnit: String, val historyDays: Int, val capabilities: List<String>, val isPublic: Boolean, val active: Boolean)
 @Serializable data class PermitStatusResponse(
     val permitId: String, val permitCode: String, val plan: String,
@@ -192,6 +193,26 @@ fun Route.subscriptionAndLifetimeRoutes() {
             }
             if (changed == 0) return@post call.familyFail("LIFETIME_REQUEST_NOT_PENDING", HttpStatusCode.Conflict)
             call.respond(mapOf("status" to "REJECTED"))
+        }
+
+        get("/parent/permit-renewals") {
+            val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            val rows = familyDb.connection.use { c ->
+                c.prepareStatement("""SELECT old.public_code,new.public_code,s.name,o.amount_paise,o.currency,h.renewed_at
+                    FROM permit_renewal_history h
+                    JOIN permits old ON old.id=h.previous_permit_id
+                    JOIN permits new ON new.id=h.replacement_permit_id
+                    JOIN payment_orders o ON o.id=h.payment_order_id
+                    JOIN subscription_plans s ON s.id=new.plan_id
+                    WHERE o.parent_device_id=? ORDER BY h.renewed_at DESC""").use { p ->
+                    p.setObject(1,parentId)
+                    p.executeQuery().use { r -> buildList {
+                        while (r.next()) add(PermitRenewalSummary(r.getString(1),r.getString(2),r.getString(3),
+                            r.getLong(4),r.getString(5),r.getObject(6).toString()))
+                    } }
+                }
+            }
+            call.respond(rows)
         }
 
         get("/parent/permit-status") {
