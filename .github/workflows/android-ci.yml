@@ -34,7 +34,10 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools,emulator,system-images;android-35;google_apis;x86_64'
+          packages: |
+            platform-tools
+            emulator
+            system-images;android-35;google_apis;x86_64
       - name: Install Android platform and build tools
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
