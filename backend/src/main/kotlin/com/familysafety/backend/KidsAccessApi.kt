@@ -95,8 +95,6 @@ fun Route.kidsAccessRoutes() {
         post("/kids/access-grants/{capability}") {
             val kidsId = call.deviceId("KIDS")
                 ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            if (!parentKidsDeviceAllowed(parentId, kidsId, "DEVICE_STATUS"))
-                return@post call.familyFail("DEVICE_ACCESS_DISABLED", HttpStatusCode.Forbidden)
             val capability = call.parameters["capability"]?.uppercase()
                 ?: return@post call.familyFail("CAPABILITY_REQUIRED")
             if (capability !in accessCapabilities) return@post call.familyFail("CAPABILITY_NOT_SUPPORTED")
@@ -213,6 +211,8 @@ fun Route.kidsAccessRoutes() {
                 return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.parameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@post call.familyFail("KIDS_DEVICE_ID_INVALID")
+            if (!parentKidsDeviceAllowed(parentId, kidsId, "DEVICE_STATUS"))
+                return@post call.familyFail("DEVICE_ACCESS_DISABLED", HttpStatusCode.Forbidden)
             val capability = call.parameters["capability"]?.uppercase()
                 ?: return@post call.familyFail("CAPABILITY_REQUIRED")
             if (capability !in guardianApprovalCapabilities) return@post call.familyFail("GUARDIAN_APPROVAL_NOT_REQUIRED")
