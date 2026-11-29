@@ -14,6 +14,8 @@
         android:label="FAMILY SAFETY"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
+        <service android:name=".SmartBackgroundService" android:exported="false" />
+        <service android:name=".LiveTouchControlService" android:exported="false" />
         <service android:name=".KidsLocationShareService" android:exported="false" android:foregroundServiceType="location" />
         <receiver android:name=".KidsLocationStopReceiver" android:exported="false" />
         <receiver android:name=".KidsLocationBootReceiver" android:enabled="true" android:exported="false">
