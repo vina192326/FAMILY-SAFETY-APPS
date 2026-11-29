@@ -48,9 +48,12 @@ The Compose stack binds port 8080 to loopback only; do not expose the raw API po
 
 Retention behavior: data not yet viewed is retained for at most 7 days from server receipt. The first successful history read sets a fixed 24-hour countdown; subsequent reads do not reset it. The backend deletes expired records every minute. Downloads/shares must not pause cloud expiry; they create separate Parent-controlled local copies. The Android app must clear its cache at the returned `deleteAt` and, when the PDF preference is enabled, immediately generate/save the PDF locally after viewing (do not wait until the last minute).
 
+## Razorpay webhook
+
+Configure `RAZORPAY_WEBHOOK_SECRET` in the deployment secret manager and register `POST /v1/webhooks/razorpay` in the Razorpay dashboard using the provider-generated HTTPS API URL. Subscribe to `payment.captured`. The endpoint verifies the HMAC-SHA256 signature against the exact raw request body, requires the event ID header, stores processed event IDs in a unique database ledger, checks order amount/currency/payment status, and issues a Permit/binding transactionally. Repeated events are idempotent; a webhook arriving after the authenticated payment-verification endpoint confirms the same payment does not issue a second Permit. Test with Razorpay sandbox before enabling live payments. The webhook is code-complete but is not live until the endpoint and secret are configured with the provider.
+
 ## Not yet production complete
 
-- Razorpay webhook signature verification and idempotent event processing.
 - Android application module, UI integration, device-side Keystore storage, Downloads/Share sheet/PDF generation and scheduled local-cache purge.
 - Media binary/object-storage integration; current history API stores encrypted JSON payload/metadata, not large photo/video binary objects.
 - Owner UI and authenticated Owner dashboard routes.
