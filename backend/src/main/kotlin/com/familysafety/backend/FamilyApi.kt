@@ -374,6 +374,11 @@ fun Route.familyApiRoutes() {
 
         post("/kids/reconnect") {
             val kidsId = call.deviceId("KIDS") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            familyDb.connection.use { c ->
+                c.prepareStatement("UPDATE app_devices SET last_seen_at=now() WHERE id=? AND role='KIDS'").use { p ->
+                    p.setObject(1, kidsId); p.executeUpdate()
+                }
+            }
             val binding = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT p.public_code,p.expires_at,b.parent_device_id,
                     CASE WHEN p.revoked_at IS NOT NULL THEN 'REVOKED'
