@@ -284,6 +284,7 @@ private fun KidsModeScreen(api: KidsApi) {
     var refresh by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("This Kids device shares only the safety information described in each step.") }
     var pairingStatus by remember { mutableStateOf("Checking Parent link…") }
+    var isPaired by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
     val runtimeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -294,20 +295,31 @@ private fun KidsModeScreen(api: KidsApi) {
     }
 
     LaunchedEffect(Unit) {
-        runCatching {
-            api.bootstrap()
-            val link = runCatching { api.reconnect() }.getOrNull()
-            pairingStatus = when {
-                link == null -> "Not paired — generate a code for Parent"
-                link.optString("permitStatus") == "ACTIVE" -> "Paired — Permit active"
-                else -> "Paired — Permit ${link.optString("permitStatus").lowercase()}; sharing is paused"
+        runCatching { api.bootstrap() }.onFailure { error = it.message }
+        val linkResult = runCatching { api.reconnect() }
+        val link = linkResult.getOrNull()
+        if (link != null) {
+            isPaired = true
+            pairingStatus = if (link.optString("permitStatus") == "ACTIVE") "Paired — Permit active"
+                else "Paired — Permit ${link.optString("permitStatus").lowercase()}; data sharing is paused"
+            otp = "Device already paired"
+            expiry = ""
+        } else {
+            val reason = linkResult.exceptionOrNull()?.message.orEmpty()
+            if (reason.contains("DEVICE_LINK_REVOKED") || reason.contains("NO_VALID_BINDING")) {
+                isPaired = false
+                pairingStatus = "Not paired — generate a code for Parent"
+                runCatching { api.rotateOtp() }.onSuccess { code ->
+                    otp = code.optString("pairingOtp")
+                    expiry = code.optString("expiresAt")
+                }.onFailure { error = it.message }
+            } else {
+                pairingStatus = "Offline — saved device link is retained; reconnect when online"
+                error = "Server is offline. Existing local pairing information has not been cleared."
             }
-            val code = api.rotateOtp()
-            otp = code.optString("pairingOtp")
-            expiry = code.optString("expiresAt")
-            ready = true
-            api.uploadPermissions(permissionSnapshot(context))
-        }.onFailure { error = it.message }
+        }
+        ready = true
+        runCatching { api.uploadPermissions(permissionSnapshot(context)) }.onFailure { error = it.message }
     }
 
     MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF1E3A8A), secondary = androidx.compose.ui.graphics.Color(0xFF0D9488))) {
@@ -322,10 +334,10 @@ private fun KidsModeScreen(api: KidsApi) {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Parent link: $pairingStatus", fontWeight = FontWeight.SemiBold)
-                            Text("6-digit Parent pairing code", fontWeight = FontWeight.Bold)
-                            Text(if (otp.isBlank()) "Connecting…" else otp, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                            Text("Expires: $expiry", fontSize = 11.sp)
-                            OutlinedButton(enabled = ready && !busy, onClick = {
+                            Text(if (isPaired) "Parent device link" else "6-digit Parent pairing code", fontWeight = FontWeight.Bold)
+                            Text(if (otp.isBlank()) "Connecting…" else otp, fontSize = if (isPaired) 16.sp else 32.sp, fontWeight = FontWeight.Bold)
+                            if (!isPaired) Text("Expires: $expiry", fontSize = 11.sp)
+                            OutlinedButton(enabled = ready && !busy && !isPaired, onClick = {
                                 scope.launch { busy = true; runCatching { val code = api.rotateOtp(); otp = code.optString("pairingOtp"); expiry = code.optString("expiresAt"); message = "A new pairing code is ready." }.onFailure { error = it.message }; busy = false }
                             }) { Text("Generate new code") }
                         }
