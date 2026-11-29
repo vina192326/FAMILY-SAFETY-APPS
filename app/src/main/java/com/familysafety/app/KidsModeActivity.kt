@@ -372,16 +372,45 @@ internal fun collectKidsTelemetry(context: Context, backgroundWorker: Boolean = 
     if (KidsAccessGrantStore.active(context, "APP_USAGE") && permissionGranted(context, "USAGE_ACCESS")) {
         runCatching {
             val now = System.currentTimeMillis()
+            val dayStart = java.util.Calendar.getInstance().apply {
+                timeInMillis = now
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
             val stats = (context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager)
-                .queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 5 * 60 * 1000L, now)
-            val latest = stats?.maxByOrNull { it.lastTimeUsed }
+                .queryUsageStats(UsageStatsManager.INTERVAL_DAILY, dayStart, now).orEmpty()
+            val used = stats.filter { it.totalTimeInForeground > 0L }
+            val latest = used.maxByOrNull { it.lastTimeUsed }
             if (latest != null) {
                 val label = context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(latest.packageName, 0)).toString()
                 payload.put("foregroundAppLabel", label.take(80))
             }
+            val summaries = JSONArray()
+            val ranked = used.mapNotNull { usage ->
+                runCatching {
+                    val appLabel = context.packageManager.getApplicationLabel(
+                        context.packageManager.getApplicationInfo(usage.packageName, 0)
+                    ).toString().take(80)
+                    appLabel to usage.totalTimeInForeground
+                }.getOrNull()
+            }.sortedByDescending { it.second }
+            ranked.take(10).forEach { (appLabel, foregroundMs) ->
+                summaries.put(JSONObject().put("appLabel", appLabel)
+                    .put("usageMinutes", (foregroundMs / 60000L).toInt()))
+            }
+            payload.put("usageMinutesToday", (ranked.sumOf { it.second } / 60000L).toInt())
+            payload.put("topAppsToday", summaries)
         }
     }
     return payload
+}
+
+internal fun kidsAppUsageHistoryPayload(source: JSONObject): JSONObject = JSONObject().apply {
+    if (source.has("foregroundAppLabel")) put("foregroundAppLabel", source.optString("foregroundAppLabel"))
+    if (source.has("usageMinutesToday")) put("usageMinutesToday", source.optInt("usageMinutesToday"))
+    if (source.has("topAppsToday")) put("topAppsToday", source.optJSONArray("topAppsToday") ?: JSONArray())
 }
 
 @Composable
@@ -725,8 +754,8 @@ class KidsLocationShareService : Service() {
                             .put("longitude", location.longitude)
                             .put("accuracyMeters", location.accuracy.toDouble()))
                     }
-                    if (KidsAccessGrantStore.active(this@KidsLocationShareService, "APP_USAGE") && payload.has("foregroundAppLabel")) {
-                        api.uploadHistory("APP_USAGE", captured, JSONObject().put("foregroundAppLabel", payload.optString("foregroundAppLabel")))
+                    if (KidsAccessGrantStore.active(this@KidsLocationShareService, "APP_USAGE") && payload.has("usageMinutesToday")) {
+                        api.uploadHistory("APP_USAGE", captured, kidsAppUsageHistoryPayload(payload))
                     }
                 }
             }
