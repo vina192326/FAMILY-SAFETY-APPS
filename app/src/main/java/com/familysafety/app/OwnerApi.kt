@@ -1,0 +1,60 @@
+package com.familysafety.app
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+class OwnerApi(context: Context) {
+    private val baseUrl = BuildConfig.API_BASE_URL.trimEnd('/')
+    private var bearer: String? = null
+
+    private suspend fun request(path: String, method: String = "GET", body: JSONObject? = null, auth: Boolean = true): String =
+        withContext(Dispatchers.IO) {
+            val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 12000
+                readTimeout = 15000
+                setRequestProperty("Accept", "application/json")
+                if (auth) bearer?.let { setRequestProperty("Authorization", "Bearer $it") }
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    outputStream.use { it.write(body.toString().toByteArray()) }
+                }
+            }
+            try {
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) throw IllegalStateException("HTTP $code: $response")
+                response
+            } finally { connection.disconnect() }
+        }
+
+    suspend fun login(password: String, userId: String = ""): JSONObject {
+        val response = JSONObject(request("/v1/private/session", "POST",
+            JSONObject().put("password", password).put("userId", userId.ifBlank { JSONObject.NULL }), false))
+        bearer = response.getString("accessToken")
+        return response
+    }
+
+    suspend fun plans(): JSONArray = JSONArray(request("/v1/private/subscription/plans"))
+    suspend fun createPlan(name: String, amountPaise: Long, value: Int, unit: String): JSONObject =
+        JSONObject(request("/v1/private/subscription/plans", "POST",
+            JSONObject().put("name", name).put("amountPaise", amountPaise)
+                .put("currency", "INR").put("durationValue", value).put("durationUnit", unit)
+                .put("historyDays", 7).put("capabilities", JSONArray()).put("isPublic", true)))
+    suspend fun lifetimeRequests(): JSONArray = JSONArray(request("/v1/private/lifetime-requests"))
+    suspend fun approveLifetime(id: String): JSONObject =
+        JSONObject(request("/v1/private/lifetime-requests/$id/approve", "POST", JSONObject()))
+    suspend fun rejectLifetime(id: String): JSONObject =
+        JSONObject(request("/v1/private/lifetime-requests/$id/reject", "POST", JSONObject()))
+    suspend fun supportNumber(): String =
+        JSONObject(request("/v1/private/settings/support")).optString("whatsappNumber")
+    suspend fun saveSupportNumber(number: String): JSONObject =
+        JSONObject(request("/v1/private/settings/support", "POST", JSONObject().put("whatsappNumber", number)))
+}
