@@ -44,9 +44,12 @@ fun Route.kidsSafetyEventRoutes() {
                 ?: return@post call.familyFail("SAFETY_EVENT_INVALID")
             if (req.eventType !in setOf("SOS", "CHECK_IN") || req.message.length > 240)
                 return@post call.familyFail("SAFETY_EVENT_INVALID")
-            if ((req.latitude == null) != (req.longitude == null))
+            val latitude = req.latitude
+            val longitude = req.longitude
+            if ((latitude == null) != (longitude == null))
                 return@post call.familyFail("SAFETY_LOCATION_INVALID")
-            if (req.latitude != null && (req.latitude !in -90.0..90.0 || req.longitude !in -180.0..180.0))
+            if (latitude != null && longitude != null &&
+                (latitude !in -90.0..90.0 || longitude !in -180.0..180.0))
                 return@post call.familyFail("SAFETY_LOCATION_INVALID")
 
             val binding = familyDb.connection.use { c ->
@@ -59,7 +62,7 @@ fun Route.kidsSafetyEventRoutes() {
                 }
             } ?: return@post call.familyFail("NO_VALID_BINDING_OR_PERMIT", HttpStatusCode.Forbidden)
 
-            if (req.latitude != null) {
+            if (latitude != null && longitude != null) {
                 val locationAllowed = familyDb.connection.use { c ->
                     c.prepareStatement("""SELECT 1 FROM kids_access_grants
                         WHERE kids_device_id=? AND capability='LOCATION' AND grant_state='ACTIVE'
@@ -79,7 +82,7 @@ fun Route.kidsSafetyEventRoutes() {
                     VALUES(?,?,?,?,?,?,?,?)""").use { p ->
                     p.setObject(1, id); p.setObject(2, kidsId); p.setObject(3, binding)
                     p.setString(4, req.eventType); p.setString(5, req.message)
-                    p.setObject(6, req.latitude); p.setObject(7, req.longitude)
+                    p.setObject(6, latitude); p.setObject(7, longitude)
                     p.setObject(8, OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC)); p.executeUpdate()
                 }
             }
