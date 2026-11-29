@@ -1,7 +1,7 @@
 # Kids Mode implementation status — 29 Nov 2026
 
 Repository: vina192326/FAMILY-SAFETY-APPS, branch main.
-Source review plus successful debug APK CI build on commit `f3b9e1fd2b1f63bc7f38fae85d489efa6d0ed38a` (run `46216886139`). This is not a physical-device acceptance test or a signed release APK.
+Source review plus successful Android debug APK assembly (run `46220163262`, build step succeeded). The added UiAutomator smoke test did not execute because the hosted GitHub runner failed to boot its Android emulator (`emulator-5554` was not created). A follow-up workflow run with software rendering/no-snapshot options is in progress. This is not a physical-device acceptance test or a signed release APK.
 
 ## Architecture
 - One Android APK, one app module. Parent Mode and Kids Mode have separate screens, separate device bootstrap tokens and separate encrypted token storage in Android Keystore.
@@ -52,13 +52,13 @@ The list is 20 tracked permission states, not 20 permissions that should all be 
 
 ## Not implemented / blocked
 - End-to-end Razorpay checkout, payment verification screen, Permit refresh and reconnection UX.
-- Production HTTPS backend, PostgreSQL deployment, migrations V006–V012, encryption/token secrets, Razorpay credentials and FCM configuration.
+- Production HTTPS backend and PostgreSQL deployment, production encryption/token secrets, Razorpay credentials and FCM configuration. Flyway V001–V012 are packaged and auto-run at backend startup; PostgreSQL CI verified all 12 migrations. A custom domain is optional: a hosting provider-generated HTTPS hostname can be used.
 - FCM push delivery for SOS/Check-In (Parent currently polls every 30 seconds while Alerts is open); no push credentials or deployment config exist.
 - Secure Parent command queue for any future supported in-app controls; arbitrary device touch/click/swipe remains intentionally unsupported.
 - Full location history route visualization and safe places/geofences.
 - Full app usage durations/charts and robust foreground-app reporting; Usage Access is optional and Android may return incomplete data.
 - Multi-parent invitation/approval, auto-renew mandate, full payment history, exports for all media, and account/device revocation flows.
-- Automated Android UI/unit tests, PostgreSQL integration tests, emulator and physical-device acceptance tests, release signing and production APK. Backend expiry-policy unit tests pass; the debug APK build passed on commit `f3b9e1f` (run `46216886139`). Newer server-side permission-enforcement and guardian-approval changes are still being rebuilt.
+- Broader automated Android UI/unit tests and failure-path coverage; emulator acceptance (smoke test is added but emulator boot failed on hosted runner); physical-device acceptance; release signing and production APK. PostgreSQL integration tests and Docker image build passed (runs `46219309745` and `46219872697`). Backend expiry-policy tests pass. Production deployment and payment/FCM end-to-end tests remain blocked on provider setup and real credentials.
 
 ## Safety boundary
 This app does not implement covert Accessibility clicks/swipes, hidden camera/microphone capture, SMS or call-log scraping, arbitrary remote phone calls, silent DND/volume override, or silent full-device lock. Android permissions are granted only on the Kids device by the person using it. Any later remote command must be visible, consent-based, authenticated, limited to the linked device and auditable.
