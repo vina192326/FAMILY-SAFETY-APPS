@@ -84,7 +84,7 @@ fun Route.liveTelemetryRoutes() {
                 return@post call.familyFail("DEVICE_STATUS_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
             val parentIds = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT b.parent_device_id FROM device_bindings b JOIN permits p ON p.id=b.permit_id
-                    WHERE b.kids_device_id=? AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND p.expires_at>now()""").use { p ->
+                    WHERE b.kids_device_id=? AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND (p.is_lifetime OR p.expires_at>now())""").use { p ->
                     p.setObject(1,kidsId)
                     p.executeQuery().use { r -> buildList { while(r.next()) add(r.getObject(1,UUID::class.java)) } }
                 }
@@ -121,7 +121,7 @@ fun Route.liveTelemetryRoutes() {
                 c.prepareStatement("""SELECT t.captured_at,t.payload_iv,t.payload_ciphertext FROM kids_live_telemetry t
                     JOIN device_bindings b ON b.kids_device_id=t.kids_device_id AND b.parent_device_id=t.parent_device_id
                     JOIN permits p ON p.id=b.permit_id
-                    WHERE t.kids_device_id=? AND t.parent_device_id=? AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND p.expires_at>now()""").use { p ->
+                    WHERE t.kids_device_id=? AND t.parent_device_id=? AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND (p.is_lifetime OR p.expires_at>now())""").use { p ->
                     p.setObject(1,kidsId); p.setObject(2,parentId); p.executeQuery().use { r ->
                         if(r.next()) Triple(r.getObject(1).toString(),r.getBytes(2),r.getBytes(3)) else null
                     }
