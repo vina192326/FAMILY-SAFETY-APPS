@@ -174,6 +174,8 @@ fun Route.kidsAccessRoutes() {
         get("/parent/access-grants") {
             val parentId = call.deviceId("PARENT")
                 ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "DEVICE_MANAGEMENT"))
+                return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
             val allowed = familyDb.connection.use { c ->
@@ -183,7 +185,8 @@ fun Route.kidsAccessRoutes() {
                     p.setObject(1,kidsId); p.setObject(2,parentId); p.executeQuery().use { it.next() }
                 }
             }
-            if (!allowed) return@get call.familyFail("DEVICE_NOT_LINKED", HttpStatusCode.Forbidden)
+            if (!allowed || !parentKidsDeviceAllowed(parentId, kidsId, "DEVICE_STATUS"))
+                return@get call.familyFail("DEVICE_NOT_LINKED_OR_DISABLED", HttpStatusCode.Forbidden)
             val grants = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT capability,duration_code,
                     CASE WHEN grant_state='ACTIVE' AND expires_at IS NOT NULL AND expires_at<=now() THEN 'EXPIRED' ELSE grant_state END,
@@ -204,6 +207,8 @@ fun Route.kidsAccessRoutes() {
         post("/parent/access-grants/{kidsDeviceId}/{capability}/approve") {
             val parentId = call.deviceId("PARENT")
                 ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "DEVICE_MANAGEMENT"))
+                return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.parameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@post call.familyFail("KIDS_DEVICE_ID_INVALID")
             val capability = call.parameters["capability"]?.uppercase()
