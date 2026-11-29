@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
         verifyPendingPayment()
     }
 
-    override fun onPaymentError(code: Int, response: String?) {
+    override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
         Toast.makeText(this, "Payment not completed: ${response ?: "Cancelled"}", Toast.LENGTH_LONG).show()
     }
 }
