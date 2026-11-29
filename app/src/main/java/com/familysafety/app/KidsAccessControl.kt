@@ -100,6 +100,12 @@ internal object KidsAccessGrantStore {
             .putBoolean("${capability}_expired", false).apply()
     }
 
+    fun setServerExpiry(context: Context, capability: String, expiresAt: String?) {
+        val expiry = if (expiresAt.isNullOrBlank() || expiresAt == "null") 0L
+            else runCatching { Instant.parse(expiresAt).toEpochMilli() }.getOrDefault(0L)
+        prefs(context).edit().putLong("${capability}_expires_at", expiry).apply()
+    }
+
     fun setEnabled(context: Context, capability: String, enabled: Boolean) {
         val p = prefs(context)
         if (enabled) {
@@ -124,6 +130,7 @@ internal object KidsAccessGrantStore {
             val code = row.optString("durationCode")
             if (capability.isBlank() || durations.none { it.code == code }) continue
             setDuration(context, capability, code)
+            setServerExpiry(context, capability, row.optString("expiresAt").takeUnless { it == "null" || it.isBlank() })
             when (row.optString("state")) {
                 "ACTIVE" -> setEnabled(context, capability, true)
                 "PENDING_GUARDIAN" -> { setEnabled(context, capability, false); setPending(context, capability, true) }
@@ -197,6 +204,7 @@ internal fun KidsAccessControlPanel(
                                         runCatching {
                                             api.changeAccessGrant(capability.key, option.code, if (wasActive) "START" else "CHANGE_DURATION")
                                         }.onSuccess { result ->
+                                            KidsAccessGrantStore.setServerExpiry(context, capability.key, result.optString("expiresAt").takeUnless { it == "null" || it.isBlank() })
                                             if (wasActive && result.optString("status") == "PENDING_GUARDIAN") {
                                                 KidsAccessGrantStore.setEnabled(context, capability.key, false)
                                                 KidsAccessGrantStore.setPending(context, capability.key, true)
@@ -246,6 +254,7 @@ internal fun KidsAccessControlPanel(
                             runCatching {
                                 api.changeAccessGrant(confirmKey, KidsAccessGrantStore.durationCode(context, confirmKey), "START")
                             }.onSuccess { result ->
+                                KidsAccessGrantStore.setServerExpiry(context, confirmKey, result.optString("expiresAt").takeUnless { it == "null" || it.isBlank() })
                                 when (result.optString("status")) {
                                     "ACTIVE" -> {
                                         KidsAccessGrantStore.setEnabled(context, confirmKey, true)
