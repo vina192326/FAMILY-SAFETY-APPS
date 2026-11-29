@@ -266,6 +266,30 @@ internal class KidsApi(private val context: Context) {
         }
     }
     suspend fun accessGrants(): JSONArray = JSONArray(request("/v1/kids/access-grants"))
+
+    suspend fun sendSafetyEvent(eventType: String, message: String, location: JSONObject?): JSONObject {
+        val body = JSONObject().put("eventType", eventType).put("message", message)
+        if (location != null && location.has("latitude") && location.has("longitude")) {
+            body.put("latitude", location.getDouble("latitude")).put("longitude", location.getDouble("longitude"))
+        }
+        return try { JSONObject(request("/v1/kids/safety-events", "POST", body)) }
+        catch (e: Exception) {
+            if (!queueOnNetworkFailure(e)) throw e
+            KidsPendingSyncStore.enqueue(context, "/v1/kids/safety-events", body, emptyList())
+            JSONObject().put("status", "QUEUED").put("eventType", eventType)
+        }
+    }
+
+    suspend fun cancelSafetyEvent(eventId: String): JSONObject {
+        val path = "/v1/kids/safety-events/$eventId/cancel"
+        return try { JSONObject(request(path, "POST", JSONObject())) }
+        catch (e: Exception) {
+            if (!queueOnNetworkFailure(e)) throw e
+            KidsPendingSyncStore.enqueue(context, path, JSONObject(), emptyList())
+            JSONObject().put("status", "QUEUED").put("eventId", eventId)
+        }
+    }
+
     fun deviceId(): String = prefs.getString("device_id", "").orEmpty()
 }
 
