@@ -180,7 +180,7 @@ internal object KidsAccessGrantStore {
                 }
             }
         }
-        listOf("LOCATION", "APP_USAGE", "DEVICE_STATUS", "LOCATION_HISTORY", "SAFETY_NOTIFICATIONS")
+        listOf("LOCATION", "APP_USAGE", "DEVICE_STATUS", "LOCATION_HISTORY")
             .filterNot { it in seen }
             .forEach { missing ->
                 setEnabled(context, missing, false)
@@ -196,8 +196,6 @@ private fun accessOsPermissionReady(context: Context, capability: String): Boole
     "LOCATION", "LOCATION_HISTORY" ->
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    "SAFETY_NOTIFICATIONS" -> android.os.Build.VERSION.SDK_INT < 33 ||
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     "APP_USAGE" -> runCatching {
         (context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager)
             .checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
@@ -208,11 +206,6 @@ private fun accessOsPermissionReady(context: Context, capability: String): Boole
 private fun openAccessSettings(context: Context, capability: String) {
     val intent = when (capability) {
         "APP_USAGE" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-        "SAFETY_NOTIFICATIONS" -> if (android.os.Build.VERSION.SDK_INT >= 26) {
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        } else {
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-        }
         else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
     }
     runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -230,8 +223,7 @@ internal fun KidsAccessControlPanel(
         AccessCapability("LOCATION", "Location sharing", "Shares location only while enabled and Android location permission is granted."),
         AccessCapability("APP_USAGE", "App usage summary", "Optional usage summary; Android Usage Access and guardian approval are checked separately."),
         AccessCapability("DEVICE_STATUS", "Device status", "Battery and network status shared with the linked Parent."),
-        AccessCapability("LOCATION_HISTORY", "Location history", "Stores location history only while this access is enabled; guardian approval may be required."),
-        AccessCapability("SAFETY_NOTIFICATIONS", "Safety notifications", "Safety and pairing notifications for this linked family.")
+        AccessCapability("LOCATION_HISTORY", "Location history", "Stores location history only while this access is enabled; guardian approval may be required.")
     )
     var revision by remember { mutableStateOf(0) }
     var pending by remember { mutableStateOf<String?>(null) }
