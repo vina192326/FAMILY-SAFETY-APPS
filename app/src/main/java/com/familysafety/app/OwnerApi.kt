@@ -36,8 +36,9 @@ class OwnerApi(context: Context) {
         }
 
     suspend fun login(password: String, userId: String = ""): JSONObject {
-        val response = JSONObject(request("/v1/private/session", "POST",
-            JSONObject().put("password", password).put("userId", userId.ifBlank { JSONObject.NULL }), false))
+        val loginBody = JSONObject().put("password", password)
+        if (userId.isNotBlank()) loginBody.put("userId", userId)
+        val response = JSONObject(request("/v1/private/session", "POST", loginBody, false))
         bearer = response.getString("accessToken")
         return response
     }
