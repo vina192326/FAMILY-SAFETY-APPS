@@ -36,7 +36,9 @@ fun Route.multiDeviceRoutes() {
                        (k.last_seen_at > now()-interval '20 minutes'), k.last_seen_at, b.bound_at, p.expires_at
                        FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                        JOIN app_devices k ON k.id=b.kids_device_id
-                       WHERE b.parent_device_id=? ORDER BY b.bound_at DESC"""
+                       LEFT JOIN parent_kids_device_controls x ON x.parent_device_id=b.parent_device_id AND x.kids_device_id=b.kids_device_id
+                       WHERE b.parent_device_id=? AND b.revoked_at IS NULL
+                         AND COALESCE(x.device_status,'ACTIVE')='ACTIVE' ORDER BY b.bound_at DESC"""
                 ).use { ps ->
                     ps.setObject(1, parentId)
                     ps.executeQuery().use { rs ->
