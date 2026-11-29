@@ -220,7 +220,7 @@ internal fun KidsAccessControlPanel(
                         Button(onClick = {
                             if (enabled || waiting) {
                                 KidsAccessGrantStore.setEnabled(context, capability.key, false)
-                                if (capability.key == "LOCATION") onLocationChanged(false)
+                                if (capability.key == "LOCATION" || capability.key == "LOCATION_HISTORY") onLocationChanged(false)
                                 revision++
                                 scope.launch {
                                     runCatching { api.changeAccessGrant(capability.key, KidsAccessGrantStore.durationCode(context, capability.key), "STOP") }
