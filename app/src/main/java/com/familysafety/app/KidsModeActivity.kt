@@ -171,6 +171,7 @@ internal class KidsApi(private val context: Context) {
         return result
     }
 
+    suspend fun reconnect(): JSONObject = JSONObject(request("/v1/kids/reconnect", "POST", JSONObject()))
     suspend fun rotateOtp(): JSONObject = JSONObject(request("/v1/kids/pairing-otp/rotate", "POST", JSONObject()))
     suspend fun uploadPermissions(rows: JSONArray): JSONObject = JSONObject(request("/v1/kids/permissions", "POST", JSONObject().put("permissions", rows)))
     suspend fun uploadTelemetry(capturedAt: String, payload: JSONObject): JSONObject =
@@ -282,6 +283,7 @@ private fun KidsModeScreen(api: KidsApi) {
     var stepIndex by remember { mutableIntStateOf(-1) }
     var refresh by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("This Kids device shares only the safety information described in each step.") }
+    var pairingStatus by remember { mutableStateOf("Checking Parent link…") }
     var busy by remember { mutableStateOf(false) }
 
     val runtimeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -294,6 +296,12 @@ private fun KidsModeScreen(api: KidsApi) {
     LaunchedEffect(Unit) {
         runCatching {
             api.bootstrap()
+            val link = runCatching { api.reconnect() }.getOrNull()
+            pairingStatus = when {
+                link == null -> "Not paired — generate a code for Parent"
+                link.optString("permitStatus") == "ACTIVE" -> "Paired — Permit active"
+                else -> "Paired — Permit ${link.optString("permitStatus").lowercase()}; sharing is paused"
+            }
             val code = api.rotateOtp()
             otp = code.optString("pairingOtp")
             expiry = code.optString("expiresAt")
@@ -313,6 +321,7 @@ private fun KidsModeScreen(api: KidsApi) {
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Parent link: $pairingStatus", fontWeight = FontWeight.SemiBold)
                             Text("6-digit Parent pairing code", fontWeight = FontWeight.Bold)
                             Text(if (otp.isBlank()) "Connecting…" else otp, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                             Text("Expires: $expiry", fontSize = 11.sp)
