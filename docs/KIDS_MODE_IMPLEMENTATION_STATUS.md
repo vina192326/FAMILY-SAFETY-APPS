@@ -1,4 +1,4 @@
-# Kids Mode implementation status — 21 Nov 2026
+# Kids Mode implementation status — 29 Nov 2026
 
 Repository: vina192326/FAMILY-SAFETY-APPS, branch main.
 This is a source review, not a successful build or device acceptance test.
@@ -42,20 +42,23 @@ The list is 20 tracked permission states, not 20 permissions that should all be 
 - Kids bootstrap and OTP rotation use the existing authenticated /v1/kids/bootstrap and /v1/kids/pairing-otp/rotate APIs.
 - Permission snapshot is submitted to POST /v1/kids/permissions and Parent reads GET /v1/parent/permissions.
 - Manual "Sync with Parent now" submits permission state and a latest telemetry snapshot.
-- Explicit "Start Live Location Sharing" starts a visible Android location foreground service. Android displays an ongoing notification; "Stop Live Location Sharing" stops the service.
-- Location updates are requested at 15-second intervals / 10-metre minimum displacement where Android providers deliver updates. Each update submits latest telemetry and a LOCATION history record. Optional app-usage label is submitted as APP_USAGE only if the user enabled Usage Access.
+- Kids Access & Sharing Duration supports per-capability 1h/2h/6h/12h/1d/2d/7d/1m/2m/3m/6m/1y/2y/Lifetime, server expiry, Stop/Start/Cancel, pending guardian approval, and active/expiring/expired/revoked states.
+- Location and Location History are separate grants. A visible foreground-service notification includes a Stop sharing action. Reboot recovery is attempted only if the app still has the necessary Kids-granted background location and foreground location permission.
+- Location updates are requested at 15-second intervals / 10-metre minimum displacement where Android providers deliver updates. Live location uploads only when LOCATION is active; LOCATION history is stored only when LOCATION_HISTORY is active. App usage is sent only with Usage Access and active APP_USAGE grant.
+- A bounded AES-GCM encrypted outbox queues network-failed permission, telemetry, history, access-change and safety-event requests (maximum 500 queued items, maximum 7 days). WorkManager retries when connected and refreshes server grants before replay. Stop disables local collection and removes queued data for that capability.
+- Kids has explicit SOS, I'm Safe Check-In, online SOS cancellation, offline SOS cancellation before delivery, and Parent-response refresh. Parent Alerts polls and acknowledges events while the Alerts tab is open.
 - Backend encrypts latest telemetry and history records with AES-256-GCM. Parent dashboard polls latest telemetry every 15 seconds and shows freshness/stale status.
 - Telemetry requires a valid, non-revoked and unexpired Permit binding. Before payment/Permit activation, uploads are rejected; the Kids UI must not claim Parent can view live data yet.
 
 ## Not implemented / blocked
 - End-to-end Razorpay checkout, payment verification screen, Permit refresh and reconnection UX.
 - Production HTTPS backend, database, migrations V006–V008, encryption/token secrets, Razorpay credentials and FCM configuration.
-- Persistent offline queue/retry for location/history if network is unavailable.
-- FCM or secure command queue with acknowledgements; supported Parent actions such as check-in, pause in-app sharing, ring only after user-approved implementation.
-- Full location history route visualization, safe places/geofences, SOS event pipeline and alert feed.
+- FCM push delivery for SOS/Check-In (Parent currently polls every 30 seconds while Alerts is open); no push credentials or deployment config exist.
+- Secure Parent command queue for any future supported in-app controls; arbitrary device touch/click/swipe remains intentionally unsupported.
+- Full location history route visualization and safe places/geofences.
 - Full app usage durations/charts and robust foreground-app reporting; Usage Access is optional and Android may return incomplete data.
 - Multi-parent invitation/approval, auto-renew mandate, full payment history, exports for all media, and account/device revocation flows.
-- Android tests, backend integration tests, emulator and physical-device testing, successful debug/release build and signed APK.
+- Automated Android UI/unit tests, PostgreSQL integration tests, emulator and physical-device acceptance tests, release signing and production APK. One debug APK CI build has passed on commit 6217c4f; newer source changes are being rebuilt.
 
 ## Safety boundary
 This app does not implement covert Accessibility clicks/swipes, hidden camera/microphone capture, SMS or call-log scraping, arbitrary remote phone calls, silent DND/volume override, or silent full-device lock. Android permissions are granted only on the Kids device by the person using it. Any later remote command must be visible, consent-based, authenticated, limited to the linked device and auditable.
