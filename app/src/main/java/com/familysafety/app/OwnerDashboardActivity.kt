@@ -44,6 +44,8 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var userId by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
+    var editingPlanId by remember { mutableStateOf<String?>(null) }
+    var planActive by remember { mutableStateOf(true) }
     var durationValue by remember { mutableStateOf("1") }
     var durationUnit by remember { mutableStateOf("HOURS") }
     var requests by remember { mutableStateOf(JSONArray()) }
@@ -113,17 +115,38 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                     item { OutlinedTextField(durationValue, { durationValue = it.filter(Char::isDigit).take(7) }, Modifier.fillMaxWidth(), label = { Text("Duration value") }) }
                     item { OutlinedTextField(durationUnit, { durationUnit = it.uppercase().filter(Char::isLetter).take(7) }, Modifier.fillMaxWidth(), label = { Text("Unit: MINUTES / HOURS / DAYS / MONTHS / YEARS") }) }
                     item {
-                        Button(enabled = !busy && name.isNotBlank() && amount.isNotBlank() && durationValue.isNotBlank(), onClick = {
-                            scope.launch {
-                                busy = true
-                                runCatching {
-                                    api.createPlan(name.trim(), (amount.toDouble() * 100).toLong(), durationValue.toInt(), durationUnit)
-                                    name = ""; amount = ""; durationValue = "1"; durationUnit = "HOURS"
-                                    plans = api.plans(); message = "Plan created."
-                                }.onFailure { message = it.message ?: "Plan could not be created" }
-                                busy = false
-                            }
-                        }) { Text("Create paid plan") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Checkbox(checked = planActive, onCheckedChange = { planActive = it })
+                            Text("Plan active (available to Parents)", modifier = Modifier.padding(top = 12.dp))
+                        }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(enabled = !busy && name.isNotBlank() && amount.isNotBlank() && durationValue.isNotBlank(), onClick = {
+                                scope.launch {
+                                    busy = true
+                                    runCatching {
+                                        val price = (amount.toDouble() * 100).toLong()
+                                        val id = editingPlanId
+                                        if (id == null) api.createPlan(name.trim(), price, durationValue.toInt(), durationUnit)
+                                        else api.updatePlan(id, name.trim(), price, durationValue.toInt(), durationUnit, planActive)
+                                        plans = api.plans()
+                                        val saved = (0 until plans.length()).mapNotNull { plans.optJSONObject(it) }
+                                            .firstOrNull { it.optString("id") == id }
+                                        if (id != null && (saved == null || saved.optString("name") != name.trim() ||
+                                            saved.optLong("amountPaise") != price || saved.optBoolean("active") != planActive))
+                                            throw IllegalStateException("Plan save could not be verified from the server.")
+                                        name = ""; amount = ""; durationValue = "1"; durationUnit = "HOURS"
+                                        editingPlanId = null; planActive = true
+                                        message = if (id == null) "Plan created and loaded from server." else "Plan updated and verified from server."
+                                    }.onFailure { message = it.message ?: "Plan could not be saved" }
+                                    busy = false
+                                }
+                            }) { Text(if (editingPlanId == null) "Create paid plan" else "Save plan changes") }
+                            if (editingPlanId != null) OutlinedButton(enabled = !busy, onClick = {
+                                editingPlanId = null; name = ""; amount = ""; durationValue = "1"; durationUnit = "HOURS"; planActive = true
+                            }) { Text("Cancel edit") }
+                        }
                     }
                     item { Text("Configured plans: ${plans.length()}") }
                     items((0 until plans.length()).toList()) { index ->
@@ -133,6 +156,15 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 Text(plan.optString("name"), style = MaterialTheme.typography.titleMedium)
                                 Text("₹${plan.optLong("amountPaise") / 100.0} • ${plan.optInt("durationValue")} ${plan.optString("durationUnit")}", style = MaterialTheme.typography.bodySmall)
                                 Text(if (plan.optBoolean("active") && plan.optBoolean("isPublic")) "PUBLIC • ACTIVE" else "HIDDEN / INACTIVE", style = MaterialTheme.typography.labelSmall)
+                                TextButton(onClick = {
+                                    editingPlanId = plan.optString("id")
+                                    name = plan.optString("name")
+                                    amount = (plan.optLong("amountPaise") / 100.0).toString()
+                                    durationValue = plan.optInt("durationValue").toString()
+                                    durationUnit = plan.optString("durationUnit")
+                                    planActive = plan.optBoolean("active")
+                                    message = "Editing ${plan.optString("name")}"
+                                }) { Text("Edit plan") }
                             }
                         }
                     }
