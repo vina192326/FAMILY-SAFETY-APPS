@@ -128,6 +128,7 @@ private fun FamilyParentApp(api: ParentApi) {
     var retentionHours by remember { mutableIntStateOf(168) }
     var search by remember { mutableStateOf("") }
     var selectedDevice by remember { mutableStateOf("") }
+    var ownerTapCount by remember { mutableIntStateOf(0) }
 
     fun refresh() {
         scope.launch {
@@ -185,7 +186,14 @@ private fun FamilyParentApp(api: ParentApi) {
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("FAMILY SAFETY", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("FAMILY SAFETY", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable {
+                                    ownerTapCount += 1
+                                    if (ownerTapCount >= 7) {
+                                        ownerTapCount = 0
+                                        context.startActivity(Intent(context, OwnerDashboardActivity::class.java))
+                                    }
+                                })
                             Text(if (page == "Dashboard") tab.label else page, color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         }
                         TextButton(onClick = { context.startActivity(Intent(context, KidsModeActivity::class.java)) }) { Text("Kids Mode") }
