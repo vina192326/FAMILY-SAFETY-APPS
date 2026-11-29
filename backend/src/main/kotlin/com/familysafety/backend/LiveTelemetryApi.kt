@@ -60,6 +60,24 @@ fun Route.liveTelemetryRoutes() {
             if (longitude != null && longitude !in -180.0..180.0) return@post call.familyFail("LONGITUDE_INVALID")
             val captured = runCatching { java.time.Instant.parse(req.capturedAt) }.getOrNull()
                 ?: return@post call.familyFail("TELEMETRY_TIMESTAMP_INVALID")
+            val activeGrants = familyDb.connection.use { c ->
+                c.prepareStatement("""SELECT capability FROM kids_access_grants
+                    WHERE kids_device_id=? AND grant_state='ACTIVE'
+                      AND (expires_at IS NULL OR expires_at>now())
+                      AND (guardian_required=false OR guardian_approved_at IS NOT NULL)""").use { p ->
+                    p.setObject(1,kidsId)
+                    p.executeQuery().use { r -> buildSet { while(r.next()) add(r.getString(1)) } }
+                }
+            }
+            val needsLocation = payload.containsKey("latitude") || payload.containsKey("longitude")
+            val needsUsage = payload.containsKey("foregroundAppLabel")
+            val needsDeviceStatus = payload.containsKey("batteryPercent") || payload.containsKey("charging") || payload.containsKey("networkType") || payload.containsKey("screenState")
+            if (needsLocation && "LOCATION" !in activeGrants)
+                return@post call.familyFail("LOCATION_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
+            if (needsUsage && "APP_USAGE" !in activeGrants)
+                return@post call.familyFail("APP_USAGE_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
+            if (needsDeviceStatus && "DEVICE_STATUS" !in activeGrants)
+                return@post call.familyFail("DEVICE_STATUS_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
             val parentId = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT parent_device_id FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                     WHERE b.kids_device_id=? AND b.revoked_at IS NULL AND p.revoked_at IS NULL AND p.expires_at>now()""").use { p ->
