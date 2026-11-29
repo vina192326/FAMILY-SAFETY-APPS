@@ -218,31 +218,33 @@ private fun permissionSnapshot(context: Context): JSONArray {
 
 private fun collectKidsTelemetry(context: Context): JSONObject {
     val payload = JSONObject()
-    payload.put("batteryPercent", runCatching {
-        val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        if (level >= 0 && scale > 0) (level * 100 / scale) else JSONObject.NULL
-    }.getOrNull() ?: JSONObject.NULL)
-    payload.put("charging", runCatching {
-        val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        when (intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)) {
-            BatteryManager.BATTERY_STATUS_CHARGING, BatteryManager.BATTERY_STATUS_FULL -> "true"
-            BatteryManager.BATTERY_STATUS_DISCHARGING -> "false"
-            else -> "unknown"
-        }
-    }.getOrDefault("unknown"))
-    payload.put("networkType", runCatching {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-        when {
-            caps == null -> "offline"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
-            else -> "other"
-        }
-    }.getOrDefault("unknown"))
-    if (permissionGranted(context, "LOCATION_FOREGROUND")) {
+    if (KidsAccessGrantStore.active(context, "DEVICE_STATUS")) {
+        payload.put("batteryPercent", runCatching {
+            val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            if (level >= 0 && scale > 0) (level * 100 / scale) else JSONObject.NULL
+        }.getOrNull() ?: JSONObject.NULL)
+        payload.put("charging", runCatching {
+            val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            when (intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)) {
+                BatteryManager.BATTERY_STATUS_CHARGING, BatteryManager.BATTERY_STATUS_FULL -> "true"
+                BatteryManager.BATTERY_STATUS_DISCHARGING -> "false"
+                else -> "unknown"
+            }
+        }.getOrDefault("unknown"))
+        payload.put("networkType", runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            when {
+                caps == null -> "offline"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
+                else -> "other"
+            }
+        }.getOrDefault("unknown"))
+    }
+    if (KidsAccessGrantStore.active(context, "LOCATION") && permissionGranted(context, "LOCATION_FOREGROUND")) {
         runCatching {
             val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
             val location = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
@@ -254,7 +256,7 @@ private fun collectKidsTelemetry(context: Context): JSONObject {
             }
         }
     }
-    if (permissionGranted(context, "USAGE_ACCESS")) {
+    if (KidsAccessGrantStore.active(context, "APP_USAGE") && permissionGranted(context, "USAGE_ACCESS")) {
         runCatching {
             val now = System.currentTimeMillis()
             val stats = (context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager)
