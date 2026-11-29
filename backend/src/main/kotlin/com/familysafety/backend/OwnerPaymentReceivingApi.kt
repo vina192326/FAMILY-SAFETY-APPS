@@ -158,7 +158,7 @@ fun Route.ownerControlledPaymentRoutes() {
                       JOIN payment_receiving_settings m ON m.singleton_key=true AND m.active=true
                     WHERE s.id=? AND s.parent_device_id=? AND s.expires_at>now()
                       AND p.active=true AND p.is_public=true AND p.is_lifetime_plan=false
-                    ON CONFLICT(parent_device_id,transaction_id) DO NOTHING""").use { p ->
+                    ON CONFLICT DO NOTHING""").use { p ->
                     p.setObject(1,submissionId); p.setString(2,tx); p.setObject(3,planId)
                     p.setObject(4,sessionId); p.setObject(5,parentId); p.executeUpdate()
                 }
