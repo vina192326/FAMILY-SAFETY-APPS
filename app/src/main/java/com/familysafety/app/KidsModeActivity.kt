@@ -73,6 +73,8 @@ class KidsModeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         KidsSyncScheduler.schedulePeriodic(this)
+        BackgroundMonitoringWorker.schedule(this)
+        BackgroundMonitoringWorker.runWhenConnected(this)
         setContent { KidsModeScreen(KidsApi(this)) }
     }
 
@@ -866,5 +868,7 @@ internal class KidsLocationBootReceiver : BroadcastReceiver() {
         }
         KidsSyncScheduler.schedulePeriodic(context)
         KidsSyncScheduler.enqueue(context)
+        BackgroundMonitoringWorker.schedule(context)
+        BackgroundMonitoringWorker.runWhenConnected(context)
     }
 }
