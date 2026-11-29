@@ -278,9 +278,6 @@ fun Route.ownerParentAccessRoutes() {
                         p.executeUpdate()
                     }
                     if (status == "DELETED") {
-                        c.prepareStatement("UPDATE app_devices SET token_hash=encode(gen_random_bytes(32),'hex') WHERE id=? AND role='PARENT'").use { p ->
-                            p.setObject(1,parentId); p.executeUpdate()
-                        }
                         c.prepareStatement("UPDATE device_bindings SET revoked_at=COALESCE(revoked_at,now()) WHERE parent_device_id=?").use { p ->
                             p.setObject(1,parentId); p.executeUpdate()
                         }
@@ -302,10 +299,11 @@ fun Route.ownerParentAccessRoutes() {
             if (call.request.queryParameters["confirm"] != "true")
                 return@delete call.familyFail("CONFIRMATION_REQUIRED", HttpStatusCode.Conflict)
             val exists = familyDb.connection.use { c ->
-                c.prepareStatement("""UPDATE app_devices SET token_hash=encode(gen_random_bytes(32),'hex')
-                    WHERE id=? AND role='PARENT'""").use { p -> p.setObject(1,parentId); p.executeUpdate() }
+                c.prepareStatement("SELECT 1 FROM app_devices WHERE id=? AND role='PARENT'").use { p ->
+                    p.setObject(1,parentId); p.executeQuery().use { it.next() }
+                }
             }
-            if (exists == 0) return@delete call.familyFail("PARENT_DEVICE_NOT_FOUND", HttpStatusCode.NotFound)
+            if (!exists) return@delete call.familyFail("PARENT_DEVICE_NOT_FOUND", HttpStatusCode.NotFound)
             familyDb.connection.use { c ->
                 c.autoCommit = false
                 try {
