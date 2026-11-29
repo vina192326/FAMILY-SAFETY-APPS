@@ -108,6 +108,19 @@ internal object KidsPendingSyncStore {
     }
 
     @Synchronized
+    fun discardQueuedSafetyEvent(context: Context, eventType: String) {
+        val all = read(context)
+        val keep = JSONArray()
+        for (i in 0 until all.length()) {
+            val item = all.optJSONObject(i) ?: continue
+            val path = item.optString("path")
+            val body = runCatching { JSONObject(item.optString("body")) }.getOrElse { JSONObject() }
+            if (path != "/v1/kids/safety-events" || body.optString("eventType") != eventType) keep.put(item)
+        }
+        write(context, keep)
+    }
+
+    @Synchronized
     fun discardForCapability(context: Context, capability: String) {
         val all = read(context)
         val keep = JSONArray()
