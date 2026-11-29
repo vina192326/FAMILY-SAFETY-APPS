@@ -359,6 +359,10 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("Kids Device: $kidsId", style = MaterialTheme.typography.titleSmall)
                                 Text("Device: ${device.optString("deviceStatus")} • Permit: ${device.optString("permitStatus")} • Plan: ${device.optString("planName")}", style = MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(enabled = !busy, onClick = { selectedDeviceFeatures.clear(); selectedDeviceFeatures.addAll(available) }) { Text("Allow All Device Features") }
+                                    TextButton(enabled = !busy, onClick = { selectedDeviceFeatures.clear() }) { Text("Disable All Device Features") }
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     listOf("ACTIVE","SUSPENDED","BLOCKED").forEach { state ->
                                         TextButton(enabled = !busy, onClick = {
