@@ -187,6 +187,16 @@ internal class KidsApi(private val context: Context) {
     }
 
     suspend fun reconnect(): JSONObject = JSONObject(request("/v1/kids/reconnect", "POST", JSONObject()))
+
+    /** Lists every Parent installation authorized for this Kids device. */
+    suspend fun linkedParentDevices(): JSONArray = JSONArray(request("/v1/kids/device-links"))
+
+    /** Sends an authenticated heartbeat; the server derives online/offline state. */
+    suspend fun heartbeat(): JSONObject = JSONObject(request("/v1/kids/heartbeat", "POST", JSONObject()))
+
+    /** Revokes only the selected Parent device link and its associated Permit. */
+    suspend fun disconnectParentDevice(parentDeviceId: String): JSONObject =
+        JSONObject(request("/v1/kids/device-links/$parentDeviceId", "DELETE"))
     suspend fun rotateOtp(): JSONObject = JSONObject(request("/v1/kids/pairing-otp/rotate", "POST", JSONObject()))
     private fun queueOnNetworkFailure(error: Exception): Boolean =
         !Regex("HTTP 4[0-9]{2}").containsMatchIn(error.message.orEmpty())
