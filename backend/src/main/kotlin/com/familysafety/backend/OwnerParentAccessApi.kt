@@ -154,7 +154,7 @@ fun Route.ownerParentAccessRoutes() {
             val rows = familyDb.connection.use { db ->
                 db.prepareStatement("""SELECT b.kids_device_id,
                     COALESCE(x.device_status,'ACTIVE'),
-                    COALESCE(x.enabled_features,'["LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","BACKGROUND_SYNC"]'::jsonb)::text,
+                    COALESCE(x.enabled_features,'["LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","BACKGROUND_SYNC","DEVICE_REPORTS","DEVICE_ACTIVITY_HISTORY"]'::jsonb)::text,
                     x.note,p.public_code,sp.name,
                     CASE WHEN p.is_lifetime THEN 'NEVER' ELSE p.expires_at::text END,
                     CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL THEN 'REVOKED'
