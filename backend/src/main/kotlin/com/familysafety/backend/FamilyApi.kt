@@ -149,10 +149,17 @@ fun Route.familyApiRoutes() {
             val otp = familyOtp()
             val expiry = Instant.now().plusSeconds(600)
             familyDb.connection.use { c ->
-                c.prepareStatement("INSERT INTO pairing_otps(kids_device_id,otp_hash,expires_at) VALUES(?,?,?)").use { p ->
-                    p.setObject(1, kidsId); p.setString(2, familySha(otp + familyEnv("TOKEN_PEPPER")))
-                    p.setObject(3, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
-                }
+                c.autoCommit = false
+                try {
+                    c.prepareStatement("UPDATE pairing_otps SET consumed_at=now() WHERE kids_device_id=? AND consumed_at IS NULL").use { p ->
+                        p.setObject(1, kidsId); p.executeUpdate()
+                    }
+                    c.prepareStatement("INSERT INTO pairing_otps(kids_device_id,otp_hash,expires_at) VALUES(?,?,?)").use { p ->
+                        p.setObject(1, kidsId); p.setString(2, familySha(otp + familyEnv("TOKEN_PEPPER")))
+                        p.setObject(3, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
+                    }
+                    c.commit()
+                } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
             }
             call.respond(OtpResponse(otp, expiry.toString()))
         }
