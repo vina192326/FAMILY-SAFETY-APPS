@@ -2,6 +2,7 @@ package com.familysafety.backend
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.Instant
@@ -27,6 +28,13 @@ class KidsAccessExpiryTest {
         assertEquals(Instant.parse("2028-01-31T12:30:00Z"), accessExpiry("2Y", start))
         val leapDay = Instant.parse("2024-02-29T08:00:00Z")
         assertEquals(Instant.parse("2025-02-28T08:00:00Z"), accessExpiry("1Y", leapDay))
+    }
+
+    @Test fun everySupportedFiniteDurationProducesAnExpiry() {
+        listOf("1H", "2H", "6H", "12H", "1D", "2D", "7D",
+            "1M", "2M", "3M", "6M", "1Y", "2Y").forEach { code ->
+            assertNotNull("Expected expiry for $code", accessExpiry(code, start))
+        }
     }
 
     @Test fun lifetimeHasNoScheduledExpiry() {
