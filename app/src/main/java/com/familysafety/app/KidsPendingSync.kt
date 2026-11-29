@@ -146,14 +146,16 @@ internal class KidsPendingSyncWorker(context: Context, params: WorkerParameters)
         val api = KidsApi(context)
         api.flushPendingSync()
         val snapshot = permissionSnapshot(context)
-        api.uploadPermissions(snapshot)
+        runCatching { api.uploadPermissions(snapshot) }
         val telemetry = collectKidsTelemetry(context, backgroundWorker = true)
         if (telemetry.length() > 0) {
             val capturedAt = Instant.now().toString()
-            api.uploadTelemetry(capturedAt, telemetry)
+            runCatching { api.uploadTelemetry(capturedAt, telemetry) }
             if (KidsAccessGrantStore.active(context, "APP_USAGE") && telemetry.has("foregroundAppLabel")) {
-                api.uploadHistory("APP_USAGE", capturedAt,
-                    JSONObject().put("foregroundAppLabel", telemetry.optString("foregroundAppLabel")))
+                runCatching {
+                    api.uploadHistory("APP_USAGE", capturedAt,
+                        JSONObject().put("foregroundAppLabel", telemetry.optString("foregroundAppLabel")))
+                }
             }
         }
         Result.success()
