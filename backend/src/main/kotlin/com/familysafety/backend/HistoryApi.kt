@@ -25,6 +25,8 @@ import javax.crypto.spec.SecretKeySpec
 private val historyRandom = SecureRandom()
 private const val HISTORY_MAX_BYTES = 1_048_576
 
+internal fun isSupportedHistoryRetentionHours(hours: Int): Boolean = hours in setOf(24, 48, 72, 168)
+
 @Serializable
 data class HistoryIngestRequest(
     val recordType: String,
@@ -242,7 +244,7 @@ fun Route.historyApiRoutes() {
                 ?: return@put call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             val req = runCatching { call.receive<HistoryPreferenceRequest>() }.getOrNull()
                 ?: return@put call.familyFail("INVALID_PREFERENCE")
-            if (req.retentionHours !in setOf(24, 168)) return@put call.familyFail("RETENTION_MUST_BE_24_OR_168_HOURS")
+            if (!isSupportedHistoryRetentionHours(req.retentionHours)) return@put call.familyFail("RETENTION_MUST_BE_24_48_72_OR_168_HOURS")
             familyDb.connection.use { c ->
                 c.prepareStatement(
                     """INSERT INTO parent_history_preferences(parent_device_id,save_pdf_before_delete,offline_retention_hours)
