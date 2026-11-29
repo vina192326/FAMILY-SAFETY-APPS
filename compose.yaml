@@ -23,7 +23,7 @@ services:
       db:
         condition: service_healthy
     env_file:
-      - backend/.env
+      - .env
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/familysafety
       DATABASE_USER: familysafety
