@@ -89,6 +89,12 @@ internal object KidsAccessGrantStore {
             .putString("${capability}_state", if (pending) "PENDING_GUARDIAN" else "STOPPED").apply()
     }
 
+    fun setSyncPending(context: Context, capability: String) {
+        prefs(context).edit().putBoolean("${capability}_enabled", false)
+            .putBoolean("${capability}_pending", false)
+            .putString("${capability}_state", "PENDING_SYNC").apply()
+    }
+
     fun statusLabel(context: Context, capability: String): String {
         val p = prefs(context)
         val state = p.getString("${capability}_state", "STOPPED") ?: "STOPPED"
@@ -97,6 +103,7 @@ internal object KidsAccessGrantStore {
             state == "ACTIVE" && expiry > 0L && expiry - System.currentTimeMillis() <= 24L * 60 * 60 * 1000 -> "EXPIRING SOON"
             state == "ACTIVE" -> "ON"
             state == "PENDING_GUARDIAN" -> "WAITING FOR PARENT APPROVAL"
+            state == "PENDING_SYNC" -> "WAITING FOR SECURE SYNC"
             state == "EXPIRED" -> "EXPIRED"
             state == "REVOKED" -> "REVOKED"
             else -> "STOPPED"
@@ -295,21 +302,44 @@ internal fun KidsAccessControlPanel(
                                 DropdownMenuItem(text = { Text(option.label) }, onClick = {
                                     val wasActive = KidsAccessGrantStore.active(context, capability.key)
                                     KidsAccessGrantStore.setDuration(context, capability.key, option.code)
+                                    if (wasActive) {
+                                        KidsAccessGrantStore.setSyncPending(context, capability.key)
+                                        KidsPendingSyncStore.discardForCapability(context, capability.key)
+                                        if (capability.key == "LOCATION" || capability.key == "LOCATION_HISTORY") onLocationChanged(false)
+                                    }
                                     menuOpen = false
                                     revision++
                                     scope.launch {
                                         runCatching {
                                             api.changeAccessGrant(capability.key, option.code, if (wasActive) "START" else "CHANGE_DURATION")
                                         }.onSuccess { result ->
-                                            KidsAccessGrantStore.setServerExpiry(context, capability.key, result.optString("expiresAt").takeUnless { it == "null" || it.isBlank() })
-                                            if (wasActive && result.optString("status") == "PENDING_GUARDIAN") {
-                                                KidsAccessGrantStore.setEnabled(context, capability.key, false)
-                                                KidsAccessGrantStore.setPending(context, capability.key, true)
-                                                if (capability.key == "LOCATION" || capability.key == "LOCATION_HISTORY") onLocationChanged(false)
-                                                feedback = "Waiting for Parent approval. Pairing remains connected."
-                                            } else if (result.optString("status") == "QUEUED") { feedback = "Duration change saved securely offline; server update will retry when connected." } else feedback = "Duration saved. Device pairing remains unchanged."
+                                            val status = result.optString("status")
+                                            if (status != "QUEUED" && result.has("expiresAt")) {
+                                                KidsAccessGrantStore.setServerExpiry(context, capability.key,
+                                                    result.optString("expiresAt").takeUnless { it == "null" || it.isBlank() })
+                                            }
+                                            when (status) {
+                                                "ACTIVE" -> {
+                                                    KidsAccessGrantStore.setEnabled(context, capability.key, true)
+                                                    feedback = "Duration updated and sharing is active until the new expiry. Pairing is unchanged."
+                                                }
+                                                "PENDING_GUARDIAN" -> {
+                                                    KidsAccessGrantStore.setEnabled(context, capability.key, false)
+                                                    KidsAccessGrantStore.setPending(context, capability.key, true)
+                                                    feedback = "Waiting for Parent approval. Sharing remains paused."
+                                                }
+                                                "QUEUED" -> {
+                                                    KidsAccessGrantStore.setSyncPending(context, capability.key)
+                                                    feedback = "Duration request is encrypted and queued. Sharing stays paused until the server confirms it."
+                                                }
+                                                else -> feedback = "Duration saved; sharing remains stopped until Start is confirmed."
+                                            }
                                             revision++
-                                        }.onFailure { feedback = "Saved locally. Server sync will retry when the app reconnects." }
+                                        }.onFailure {
+                                            if (wasActive) KidsAccessGrantStore.setSyncPending(context, capability.key)
+                                            feedback = "Duration update could not be verified. Sharing stays paused; reconnect and retry."
+                                            revision++
+                                        }
                                     }
                                 })
                             }
@@ -356,8 +386,12 @@ internal fun KidsAccessControlPanel(
                             runCatching {
                                 api.changeAccessGrant(confirmKey, KidsAccessGrantStore.durationCode(context, confirmKey), "START")
                             }.onSuccess { result ->
-                                KidsAccessGrantStore.setServerExpiry(context, confirmKey, result.optString("expiresAt").takeUnless { it == "null" || it.isBlank() })
-                                when (result.optString("status")) {
+                                val startStatus = result.optString("status")
+                                if (startStatus != "QUEUED" && result.has("expiresAt")) {
+                                    KidsAccessGrantStore.setServerExpiry(context, confirmKey,
+                                        result.optString("expiresAt").takeUnless { it == "null" || it.isBlank() })
+                                }
+                                when (startStatus) {
                                     "ACTIVE" -> {
                                         KidsAccessGrantStore.setEnabled(context, confirmKey, true)
                                         if (confirmKey == "LOCATION" || confirmKey == "LOCATION_HISTORY") onLocationChanged(true)
@@ -367,6 +401,11 @@ internal fun KidsAccessControlPanel(
                                         KidsAccessGrantStore.setEnabled(context, confirmKey, false)
                                         KidsAccessGrantStore.setPending(context, confirmKey, true)
                                         feedback = "Waiting for Parent approval. Sharing remains stopped until approved."
+                                    }
+                                    "QUEUED" -> {
+                                        KidsAccessGrantStore.setSyncPending(context, confirmKey)
+                                        if (confirmKey == "LOCATION" || confirmKey == "LOCATION_HISTORY") onLocationChanged(false)
+                                        feedback = "Start request is encrypted and queued. Sharing remains paused until the server confirms it."
                                     }
                                     else -> feedback = "Server did not activate this access. It remains stopped."
                                 }
