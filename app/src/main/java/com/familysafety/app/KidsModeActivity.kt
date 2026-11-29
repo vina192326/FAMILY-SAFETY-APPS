@@ -301,7 +301,7 @@ private fun permissionSnapshot(context: Context): JSONArray {
     return array
 }
 
-private fun collectKidsTelemetry(context: Context): JSONObject {
+internal fun collectKidsTelemetry(context: Context, backgroundWorker: Boolean = false): JSONObject {
     val payload = JSONObject()
     if (KidsAccessGrantStore.active(context, "DEVICE_STATUS")) {
         payload.put("batteryPercent", runCatching {
@@ -329,7 +329,8 @@ private fun collectKidsTelemetry(context: Context): JSONObject {
             }
         }.getOrDefault("unknown"))
     }
-    if (KidsAccessGrantStore.active(context, "LOCATION") && permissionGranted(context, "LOCATION_FOREGROUND")) {
+    if (KidsAccessGrantStore.active(context, "LOCATION") && permissionGranted(context, "LOCATION_FOREGROUND") &&
+        (!backgroundWorker || permissionGranted(context, "LOCATION_BACKGROUND"))) {
         runCatching {
             val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
             val location = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
