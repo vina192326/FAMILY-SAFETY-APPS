@@ -227,7 +227,7 @@ fun Route.ownerParentAccessRoutes() {
             }
             if (!changed) return@put call.familyFail("DEVICE_NOT_LINKED", HttpStatusCode.NotFound)
             call.respond(mapOf("status" to "UPDATED","parentDeviceId" to parentId.toString(),
-                "kidsDeviceId" to kidsId.toString(),"deviceStatus" to status,"enabledFeatures" to features,"suspendedUntil" to suspendedUntil?.toString()))
+                "kidsDeviceId" to kidsId.toString(),"deviceStatus" to status,"enabledFeatures" to features))
         }
 
         put("/{parentDeviceId}") {
