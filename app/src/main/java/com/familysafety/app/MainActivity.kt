@@ -201,7 +201,17 @@ private fun FamilyParentApp(api: ParentApi) {
                     }, { hours ->
                         retentionHours = hours
                         scope.launch { runCatching { val saved = api.saveHistoryPreferences(pdfPreference, hours); retentionHours = saved.optInt("retentionHours", hours) }.onFailure { error = it.message } }
-                    }, onOpen = { page = it })
+                    }, onOpen = { setting ->
+                        if (setting == "WhatsApp Fast Support") {
+                            scope.launch {
+                                runCatching {
+                                    val number = api.supportContact().optString("whatsappNumber").filter { it.isDigit() }
+                                    check(number.length in 8..15) { "WhatsApp support is not configured yet." }
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number")))
+                                }.onFailure { error = it.message ?: "Unable to open WhatsApp support" }
+                            }
+                        } else page = setting
+                    })
                 }
             }
         }
