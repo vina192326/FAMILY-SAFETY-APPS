@@ -12,7 +12,8 @@ import io.ktor.server.routing.route
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.decodeFromString
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -30,7 +31,26 @@ import java.util.UUID
     val planId: String,
     val transactionId: String
 )
-@Serializable data class ManualPaymentReviewRequest(val note: String = "")
+@Serializable data class PaymentReceivingResponse(
+    val active: Boolean,
+    val methodType: String? = null,
+    val displayName: String? = null,
+    val details: Map<String, String> = emptyMap(),
+    val qrDataUri: String? = null,
+    val updatedAt: String? = null
+)
+@Serializable data class OwnerManualPaymentSubmission(
+    val submissionId: String,
+    val parentDeviceId: String,
+    val kidsDeviceId: String,
+    val planId: String,
+    val amountPaise: Long,
+    val currency: String,
+    val paymentMethod: JsonObject,
+    val transactionId: String,
+    val status: String,
+    val submittedAt: String
+)
 
 private val receivingJson = Json { ignoreUnknownKeys = true }
 private val receivingTypes = setOf("UPI", "GOOGLE_PAY_UPI", "BANK_ACCOUNT", "BUSINESS_BANK_ACCOUNT", "QR_CODE")
@@ -41,14 +61,13 @@ fun Route.ownerControlledPaymentRoutes() {
             val row = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT method_type,display_name,details::text,qr_data_uri,updated_at
                     FROM payment_receiving_settings WHERE singleton_key=true AND active=true""").use { p ->
-                    p.executeQuery().use { r -> if (r.next()) mapOf(
-                        "methodType" to r.getString(1), "displayName" to r.getString(2),
-                        "details" to receivingJson.parseToJsonElement(r.getString(3)),
-                        "qrDataUri" to r.getString(4), "updatedAt" to r.getObject(5).toString(), "active" to true
+                    p.executeQuery().use { r -> if (r.next()) PaymentReceivingResponse(
+                        true, r.getString(1), r.getString(2), receivingJson.decodeFromString(r.getString(3)),
+                        r.getString(4), r.getObject(5).toString()
                     ) else null }
                 }
             }
-            call.respond(row ?: mapOf("active" to false))
+            call.respond(row ?: PaymentReceivingResponse(false))
         }
 
         get("/parent/payment-receiving") {
@@ -64,10 +83,9 @@ fun Route.ownerControlledPaymentRoutes() {
             val row = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT method_type,display_name,details::text,qr_data_uri,updated_at
                     FROM payment_receiving_settings WHERE singleton_key=true AND active=true""").use { p ->
-                    p.executeQuery().use { r -> if (r.next()) mapOf(
-                        "methodType" to r.getString(1), "displayName" to r.getString(2),
-                        "details" to receivingJson.parseToJsonElement(r.getString(3)),
-                        "qrDataUri" to r.getString(4), "updatedAt" to r.getObject(5).toString(), "active" to true
+                    p.executeQuery().use { r -> if (r.next()) PaymentReceivingResponse(
+                        true, r.getString(1), r.getString(2), receivingJson.decodeFromString(r.getString(3)),
+                        r.getString(4), r.getObject(5).toString()
                     ) else null }
                 }
             }
@@ -79,12 +97,10 @@ fun Route.ownerControlledPaymentRoutes() {
             val row = familyDb.connection.use { c ->
                 c.prepareStatement("""SELECT method_type,display_name,details::text,qr_data_uri,active,updated_at
                     FROM payment_receiving_settings WHERE singleton_key=true""").use { p ->
-                    p.executeQuery().use { r -> if (r.next()) mapOf(
-                        "methodType" to r.getString(1), "displayName" to r.getString(2),
-                        "details" to receivingJson.parseToJsonElement(r.getString(3)),
-                        "qrDataUri" to r.getString(4), "active" to r.getBoolean(5),
-                        "updatedAt" to r.getObject(6).toString()
-                    ) else mapOf("active" to false) }
+                    p.executeQuery().use { r -> if (r.next()) PaymentReceivingResponse(
+                        r.getBoolean(5), r.getString(1), r.getString(2), receivingJson.decodeFromString(r.getString(3)),
+                        r.getString(4), r.getObject(6).toString()
+                    ) else PaymentReceivingResponse(false) }
                 }
             }
             call.respond(row)
@@ -175,11 +191,12 @@ fun Route.ownerControlledPaymentRoutes() {
                     payment_method_snapshot::text,transaction_id,status,submitted_at
                     FROM payment_submissions WHERE status='PENDING' ORDER BY submitted_at""").use { p ->
                     p.executeQuery().use { r -> buildList {
-                        while (r.next()) add(mapOf("submissionId" to r.getObject(1).toString(),
-                            "parentDeviceId" to r.getObject(2).toString(),"kidsDeviceId" to r.getObject(3).toString(),
-                            "planId" to r.getObject(4).toString(),"amountPaise" to r.getLong(5),
-                            "currency" to r.getString(6),"paymentMethod" to receivingJson.parseToJsonElement(r.getString(7)),
-                            "transactionId" to r.getString(8),"status" to r.getString(9),"submittedAt" to r.getObject(10).toString()))
+                        while (r.next()) add(OwnerManualPaymentSubmission(
+                            r.getObject(1).toString(), r.getObject(2).toString(), r.getObject(3).toString(),
+                            r.getObject(4).toString(), r.getLong(5), r.getString(6),
+                            receivingJson.decodeFromString<JsonObject>(r.getString(7)),
+                            r.getString(8), r.getString(9), r.getObject(10).toString()
+                        ))
                     } }
                 }
             }
