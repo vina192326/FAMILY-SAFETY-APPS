@@ -329,7 +329,7 @@ private fun AlertsPage(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (eventType == "SOS") "SOS — HELP REQUESTED" else "SAFETY CHECK-IN",
                             Modifier.weight(1f), color = if (eventType == "SOS") Danger else Ink, fontWeight = FontWeight.Bold)
-                        AssistChip(onClick = {}, label = { Text(state) })
+                        Text(state, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(event.optString("message"), color = Ink)
                     Text("Kids device: ${event.optString("kidsDeviceId")}", color = Muted, fontSize = 11.sp)
