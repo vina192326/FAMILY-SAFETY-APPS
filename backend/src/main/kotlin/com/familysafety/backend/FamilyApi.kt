@@ -234,7 +234,7 @@ fun Route.familyApiRoutes() {
             }
             if (!valid) return@get call.familyFail("PAIRING_SESSION_INVALID", HttpStatusCode.Forbidden)
             val plans = familyDb.connection.use { c ->
-                c.prepareStatement("SELECT id,name,amount_paise,currency,duration_value,duration_unit,history_days,capabilities::text FROM subscription_plans WHERE active=true ORDER BY amount_paise").use { p ->
+                c.prepareStatement("SELECT id,name,amount_paise,currency,duration_value,duration_unit,history_days,capabilities::text FROM subscription_plans WHERE active=true AND is_public=true AND is_lifetime_plan=false ORDER BY amount_paise").use { p ->
                     p.executeQuery().use { r ->
                         buildList {
                             while (r.next()) add(FamilyPlan(r.getObject(1).toString(), r.getString(2), r.getLong(3), r.getString(4), r.getInt(5), r.getString(6), r.getInt(7), familyJson.decodeFromString(r.getString(8))))
