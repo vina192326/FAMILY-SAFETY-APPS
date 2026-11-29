@@ -27,6 +27,8 @@ fun Route.multiDeviceRoutes() {
         get("/parent/device-links") {
             val parentId = call.deviceId("PARENT")
                 ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "MULTI_DEVICE_LINKING"))
+                return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val links = familyDb.connection.use { c ->
                 c.prepareStatement(
                     """SELECT k.id,
@@ -79,6 +81,8 @@ fun Route.multiDeviceRoutes() {
         delete("/parent/device-links/{kidsDeviceId}") {
             val parentId = call.deviceId("PARENT")
                 ?: return@delete call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "MULTI_DEVICE_LINKING"))
+                return@delete call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.parameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@delete call.familyFail("KIDS_DEVICE_ID_INVALID")
             val changed = familyDb.connection.use { c ->
