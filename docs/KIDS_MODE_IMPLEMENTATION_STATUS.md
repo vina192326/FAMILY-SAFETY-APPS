@@ -87,3 +87,11 @@ This app does not implement covert Accessibility clicks/swipes, hidden camera/mi
 - Android debug APK assembly continues to pass. The previous hosted emulator run did not produce a completed smoke-test result. CI was changed to use the lighter Android 34 default system image with software acceleration, a 30-minute job limit, and APK artifact upload even if the smoke test fails. New verification run 46237801751 is pending; do not treat the emulator test as passed until it completes.
 
 - Final backend run 46237706363 completed successfully after the payment-verification idempotency fix: backend build/tests, all 14 PostgreSQL migrations, and Docker image build all passed.
+
+
+## Android UI smoke-test follow-up — 29 Nov 2026
+- The Android 34 emulator booted and executed the Kids Mode instrumentation test in runs 46237801751 and 46237751794. APK assembly succeeded and the debug APK artifact was uploaded in both runs.
+- The UI test failed at its first check because UiAutomator text lookup did not detect the Compose-rendered Parent dashboard button. The app source does contain the Kids Mode entry in the dashboard top bar; this failure is a test-selector failure, not evidence that the Kids screen itself crashed.
+- Updated the instrumentation test to use Compose semantics for locating and clicking the Parent dashboard's Kids Mode control, then UiAutomator for the separately launched Kids activity. Added the matching Compose UI test dependencies.
+- Verification runs 46242596114 and 46242598182 were automatically started by the commits. Their final result must be checked before claiming the emulator smoke test passes.
+- Debug APK assembly is verified, but it is not a signed release APK. Production backend URL, deployment secrets, Razorpay webhook activation, Firebase/FCM configuration and physical-device acceptance remain external release gates.
