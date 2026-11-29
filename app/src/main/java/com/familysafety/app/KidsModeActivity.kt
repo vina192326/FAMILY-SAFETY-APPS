@@ -174,11 +174,75 @@ internal class KidsApi(private val context: Context) {
 
     suspend fun reconnect(): JSONObject = JSONObject(request("/v1/kids/reconnect", "POST", JSONObject()))
     suspend fun rotateOtp(): JSONObject = JSONObject(request("/v1/kids/pairing-otp/rotate", "POST", JSONObject()))
-    suspend fun uploadPermissions(rows: JSONArray): JSONObject = JSONObject(request("/v1/kids/permissions", "POST", JSONObject().put("permissions", rows)))
-    suspend fun uploadTelemetry(capturedAt: String, payload: JSONObject): JSONObject =
-        JSONObject(request("/v1/kids/telemetry", "POST", JSONObject().put("capturedAt", capturedAt).put("payloadJson", payload.toString())))
-    suspend fun uploadHistory(recordType: String, occurredAt: String, payload: JSONObject): JSONObject =
-        JSONObject(request("/v1/kids/history", "POST", JSONObject().put("recordType", recordType).put("occurredAt", occurredAt).put("payloadJson", payload.toString())))
+    private fun queueOnNetworkFailure(error: Exception): Boolean =
+        !Regex("HTTP 4[0-9]{2}").containsMatchIn(error.message.orEmpty())
+
+    suspend fun uploadPermissions(rows: JSONArray): JSONObject {
+        val body = JSONObject().put("permissions", rows)
+        return try { JSONObject(request("/v1/kids/permissions", "POST", body)) }
+        catch (e: Exception) {
+            if (!queueOnNetworkFailure(e)) throw e
+            KidsPendingSyncStore.enqueue(context, "/v1/kids/permissions", body, emptyList())
+            JSONObject().put("status", "QUEUED")
+        }
+    }
+
+    suspend fun uploadTelemetry(capturedAt: String, payload: JSONObject): JSONObject {
+        if (payload.length() == 0) return JSONObject().put("status", "EMPTY")
+        val body = JSONObject().put("capturedAt", capturedAt).put("payloadJson", payload.toString())
+        val required = buildList {
+            if (payload.has("latitude") || payload.has("longitude")) add("LOCATION")
+            if (payload.has("foregroundAppLabel")) add("APP_USAGE")
+            if (payload.has("batteryPercent") || payload.has("charging") || payload.has("networkType") || payload.has("screenState")) add("DEVICE_STATUS")
+        }
+        return try { JSONObject(request("/v1/kids/telemetry", "POST", body)) }
+        catch (e: Exception) {
+            if (!queueOnNetworkFailure(e)) throw e
+            KidsPendingSyncStore.enqueue(context, "/v1/kids/telemetry", body, required)
+            JSONObject().put("status", "QUEUED")
+        }
+    }
+
+    suspend fun uploadHistory(recordType: String, occurredAt: String, payload: JSONObject): JSONObject {
+        val body = JSONObject().put("recordType", recordType).put("occurredAt", occurredAt).put("payloadJson", payload.toString())
+        val capability = when (recordType) {
+            "LOCATION" -> "LOCATION_HISTORY"
+            "APP_USAGE" -> "APP_USAGE"
+            else -> "DEVICE_STATUS"
+        }
+        return try { JSONObject(request("/v1/kids/history", "POST", body)) }
+        catch (e: Exception) {
+            if (!queueOnNetworkFailure(e)) throw e
+            KidsPendingSyncStore.enqueue(context, "/v1/kids/history", body, listOf(capability))
+            JSONObject().put("status", "QUEUED")
+        }
+    }
+
+    suspend fun flushPendingSync() {
+        val queued = KidsPendingSyncStore.pending(context)
+        for (i in 0 until queued.length()) {
+            val item = queued.optJSONObject(i) ?: continue
+            val id = item.optString("id")
+            val required = item.optJSONArray("requiredCapabilities") ?: JSONArray()
+            var stillAllowed = true
+            for (j in 0 until required.length()) {
+                if (!KidsAccessGrantStore.active(context, required.optString(j))) stillAllowed = false
+            }
+            if (!stillAllowed) {
+                KidsPendingSyncStore.remove(context, id)
+                continue
+            }
+            try {
+                request(item.optString("path"), "POST", JSONObject(item.optString("body")))
+                KidsPendingSyncStore.remove(context, id)
+            } catch (e: Exception) {
+                if (Regex("HTTP 4[0-9]{2}").containsMatchIn(e.message.orEmpty())) {
+                    KidsPendingSyncStore.remove(context, id)
+                } else throw e
+            }
+        }
+    }
+
     suspend fun changeAccessGrant(capability: String, durationCode: String, action: String): JSONObject =
         JSONObject(request("/v1/kids/access-grants/$capability", "POST",
             JSONObject().put("durationCode", durationCode).put("action", action)))
