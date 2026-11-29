@@ -227,7 +227,8 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text("Parent: ${account.optString("displayName").ifBlank { parentId }}", style = MaterialTheme.typography.titleMedium)
-                                Text("Device ID: $parentId", style = MaterialTheme.typography.bodySmall)
+                                Text("Account ID: $parentId", style = MaterialTheme.typography.bodySmall)
+                                Text("Parent Device ID: $parentId", style = MaterialTheme.typography.bodySmall)
                                 Text("Last seen: ${account.optString("lastSeenAt", "Unknown")}", style = MaterialTheme.typography.bodySmall)
                                 Text("Plan: ${account.optString("subscriptionPlan", "NONE")} • Payment: ${account.optString("paymentStatus", "UNPAID")}", style = MaterialTheme.typography.bodySmall)
                                 Text("Permit: ${account.optString("permitStatus", "NONE")} • Expiry: ${account.optString("expiryDate", "—")}", style = MaterialTheme.typography.bodySmall)
