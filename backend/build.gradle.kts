@@ -12,6 +12,7 @@ dependencies {
     implementation("com.zaxxer:HikariCP:6.2.1")
     implementation("org.postgresql:postgresql:42.7.4")
     implementation("org.mindrot:jbcrypt:0.4")
+    testImplementation("junit:junit:4.13.2")
 }
 application { mainClass.set("com.familysafety.backend.ApplicationKt") }
 kotlin { jvmToolchain(17) }
