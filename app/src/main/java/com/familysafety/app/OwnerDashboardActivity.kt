@@ -379,9 +379,9 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                                 }.onFailure { message = it.message ?: "Device access update failed" }
                                                 busy = false
                                             }
-                                        }) { Text(state) }
+                                        }) { Text(if (state == "ACTIVE" && device.optString("deviceStatus") == "BLOCKED") "Unblock" else if (state == "ACTIVE" && device.optString("deviceStatus") == "SUSPENDED") "Restore" else state) }
                                     }
-                                    TextButton(enabled = !busy, onClick = { confirmRemoveKids = "$selectedKidsParentId|$kidsId" }) { Text("Remove") }
+                                    TextButton(enabled = !busy, onClick = { confirmRemoveKids = "$selectedKidsParentId|$kidsId" }) { Text("Disconnect / Remove") }
                                 }
                                 available.forEach { feature ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
