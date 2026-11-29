@@ -1,6 +1,6 @@
 package com.familysafety.app
 
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,7 +24,7 @@ class KidsModeSmokeTest {
         try {
             // Use Compose semantics for the Parent dashboard control. UiAutomator
             // text lookup can miss Compose nodes on some Android emulator images.
-            composeRule.onNodeWithText("Kids Mode").assertExists().performClick()
+            composeRule.onNodeWithText("Kids Mode").assertIsDisplayed().performClick()
 
             assertTrue(
                 "Kids Mode should open from the Parent dashboard",
