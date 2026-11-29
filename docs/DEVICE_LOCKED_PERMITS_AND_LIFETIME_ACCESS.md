@@ -7,6 +7,7 @@ Parent and Kids remain device-registered without conventional account login. The
 
 ## Paid plans
 - Owner-only: `POST /v1/private/subscription/plans` creates a priced plan; `GET /v1/private/subscription/plans` lists plans.
+- Owner can configure these requested choices: 1, 2, 6, 12 or 24 hours; 2, 7, 15 or 30 days; 3, 6, 9 or 18 months; 1 or 2 years. Custom durations are also accepted.
 - Allowed duration units are MINUTES, HOURS, DAYS, MONTHS and YEARS. The server enforces a minimum of 60 minutes and a maximum of 2 years (730 days / 24 months / 2 years).
 - The Parent plan catalogue returns only active, public, non-lifetime plans.
 - Amounts are stored in paise; no price is invented or seeded by this change. Owner must configure the amount before the plan becomes purchasable.
@@ -37,6 +38,7 @@ Parent and Kids remain device-registered without conventional account login. The
 - `GET /v1/private/lifetime-requests`: Owner queue.
 - Owner approve/reject endpoints listed above.
 - `GET /v1/parent/permit-status?kidsDeviceId=...`: activation, expiry, remaining seconds and Lifetime status.
+- `GET /v1/parent/permit-renewals`: previous/replacement Permit IDs, plan, paid amount and renewal timestamp.
 
 ## Deployment and verification
 - Flyway migration V020 is mirrored in the classpath migration directory used by the deployed service.
