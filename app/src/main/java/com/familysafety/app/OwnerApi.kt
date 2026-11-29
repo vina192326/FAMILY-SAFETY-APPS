@@ -49,6 +49,11 @@ class OwnerApi(context: Context) {
             JSONObject().put("name", name).put("amountPaise", amountPaise)
                 .put("currency", "INR").put("durationValue", value).put("durationUnit", unit)
                 .put("historyDays", 7).put("capabilities", JSONArray()).put("isPublic", true)))
+    suspend fun updatePlan(id: String, name: String, amountPaise: Long, value: Int, unit: String, active: Boolean): JSONObject =
+        JSONObject(request("/v1/private/subscription/plans/$id", "PUT",
+            JSONObject().put("name", name).put("amountPaise", amountPaise)
+                .put("currency", "INR").put("durationValue", value).put("durationUnit", unit)
+                .put("historyDays", 7).put("capabilities", JSONArray()).put("isPublic", true).put("active", active)))
     suspend fun lifetimeRequests(): JSONArray = JSONArray(request("/v1/private/lifetime-requests"))
     suspend fun approveLifetime(id: String): JSONObject =
         JSONObject(request("/v1/private/lifetime-requests/$id/approve", "POST", JSONObject()))
