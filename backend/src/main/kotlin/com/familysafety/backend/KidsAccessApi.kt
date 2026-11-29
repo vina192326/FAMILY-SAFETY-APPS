@@ -104,12 +104,18 @@ fun Route.kidsAccessRoutes() {
                 return@post call.familyFail("ACCESS_CHANGE_INVALID")
             val now = Instant.now()
             val guardianRequired = capability in guardianApprovalCapabilities
+            val previouslyApproved = if (guardianRequired) familyDb.connection.use { c ->
+                c.prepareStatement("SELECT guardian_approved_at IS NOT NULL FROM kids_access_grants WHERE kids_device_id=? AND capability=?").use { p ->
+                    p.setObject(1,kidsId); p.setString(2,capability)
+                    p.executeQuery().use { r -> r.next() && r.getBoolean(1) }
+                }
+            } else true
             val expiry = runCatching { accessExpiry(req.durationCode, now) }.getOrElse {
                 return@post call.familyFail("DURATION_INVALID")
             }
             val state = when (req.action) {
                 "STOP" -> "STOPPED"
-                "START" -> if (guardianRequired) "PENDING_GUARDIAN" else "ACTIVE"
+                "START" -> if (guardianRequired && !previouslyApproved) "PENDING_GUARDIAN" else "ACTIVE"
                 else -> "STOPPED" // CHANGE_DURATION preserves an existing state in the upsert below.
             }
             familyDb.connection.use { c ->
