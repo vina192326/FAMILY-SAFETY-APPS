@@ -1,6 +1,9 @@
 package com.familysafety.app
 
 import android.os.Bundle
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -20,12 +23,22 @@ class OwnerDashboardActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val api = OwnerApi(this)
-        setContent { OwnerDashboard(api) }
+        var qrDataUri by mutableStateOf("")
+        val qrPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+            if (uri != null) runCatching {
+                val mime = contentResolver.getType(uri) ?: "image/png"
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
+                require(bytes.isNotEmpty() && bytes.size <= 1_800_000) { "QR image must be smaller than 1.8 MB." }
+                require(mime in listOf("image/png", "image/jpeg", "image/webp")) { "Choose PNG, JPEG or WebP." }
+                qrDataUri = "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+            }.onFailure { android.widget.Toast.makeText(this, it.message ?: "QR image could not be loaded", android.widget.Toast.LENGTH_LONG).show() }
+        }
+        setContent { OwnerDashboard(api, qrDataUri, { qrPicker.launch("image/*") }, { qrDataUri = it }) }
     }
 }
 
 @Composable
-private fun OwnerDashboard(api: OwnerApi) {
+private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Unit, onClearQr: () -> Unit) {
     var loggedIn by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var userId by remember { mutableStateOf("") }
@@ -36,6 +49,15 @@ private fun OwnerDashboard(api: OwnerApi) {
     var requests by remember { mutableStateOf(JSONArray()) }
     var plans by remember { mutableStateOf(JSONArray()) }
     var whatsapp by remember { mutableStateOf("") }
+    var paymentMethod by remember { mutableStateOf("UPI") }
+    var paymentLabel by remember { mutableStateOf("Payment") }
+    var upiId by remember { mutableStateOf("") }
+    var bankName by remember { mutableStateOf("") }
+    var accountName by remember { mutableStateOf("") }
+    var accountNumber by remember { mutableStateOf("") }
+    var ifsc by remember { mutableStateOf("") }
+    var paymentActive by remember { mutableStateOf(false) }
+    var submissions by remember { mutableStateOf(JSONArray()) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -47,6 +69,17 @@ private fun OwnerDashboard(api: OwnerApi) {
                 requests = api.lifetimeRequests()
                 plans = api.plans()
                 whatsapp = api.supportNumber()
+                submissions = api.paymentSubmissions()
+                val settings = api.paymentReceiving()
+                paymentMethod = settings.optString("methodType", "UPI")
+                paymentLabel = settings.optString("displayName", "Payment")
+                paymentActive = settings.optBoolean("active")
+                val details = settings.optJSONObject("details") ?: org.json.JSONObject()
+                upiId = details.optString("upiId")
+                bankName = details.optString("bankName")
+                accountName = details.optString("accountName")
+                accountNumber = details.optString("accountNumber")
+                ifsc = details.optString("ifsc")
             }.onFailure { message = it.message ?: "Owner dashboard refresh failed" }
             busy = false
         }
@@ -101,6 +134,61 @@ private fun OwnerDashboard(api: OwnerApi) {
                                 Text(if (plan.optBoolean("active") && plan.optBoolean("isPublic")) "PUBLIC • ACTIVE" else "HIDDEN / INACTIVE", style = MaterialTheme.typography.labelSmall)
                             }
                         }
+                    }
+                    item { Divider() }
+                    item { Text("Owner controlled payment receiving", style = MaterialTheme.typography.titleLarge) }
+                    item { Text("Only one method is stored at a time. Saving replaces the previous method; deactivation hides payment details from Parents.", style = MaterialTheme.typography.bodySmall) }
+                    item { Text("Current type: $paymentMethod", style = MaterialTheme.typography.labelLarge) }
+                    item { Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("UPI", "GOOGLE_PAY_UPI", "BANK_ACCOUNT", "BUSINESS_BANK_ACCOUNT", "QR_CODE").forEach { type ->
+                            TextButton(onClick = { paymentMethod = type }) { Text(type.replace('_', ' ')) }
+                        }
+                    } }
+                    item { OutlinedTextField(paymentLabel, { paymentLabel = it }, Modifier.fillMaxWidth(), label = { Text("Public display name") }) }
+                    if (paymentMethod == "UPI" || paymentMethod == "GOOGLE_PAY_UPI") item { OutlinedTextField(upiId, { upiId = it }, Modifier.fillMaxWidth(), label = { Text("UPI ID") }) }
+                    if (paymentMethod == "BANK_ACCOUNT" || paymentMethod == "BUSINESS_BANK_ACCOUNT") {
+                        item { OutlinedTextField(accountName, { accountName = it }, Modifier.fillMaxWidth(), label = { Text("Account holder / business name") }) }
+                        item { OutlinedTextField(accountNumber, { accountNumber = it.filter(Char::isLetterOrDigit).take(34) }, Modifier.fillMaxWidth(), label = { Text("Account number") }) }
+                        item { OutlinedTextField(bankName, { bankName = it }, Modifier.fillMaxWidth(), label = { Text("Bank name") }) }
+                        item { OutlinedTextField(ifsc, { ifsc = it.uppercase().take(11) }, Modifier.fillMaxWidth(), label = { Text("IFSC") }) }
+                    }
+                    if (paymentMethod == "QR_CODE") {
+                        item { Button(onClick = onPickQr) { Text("Upload payment QR code") } }
+                        item { Text(if (qrDataUri.isNotBlank()) "QR image selected." else "Choose a PNG, JPEG or WebP QR image.", style = MaterialTheme.typography.bodySmall) }
+                        item { if (qrDataUri.isNotBlank()) OutlinedButton(onClick = onClearQr) { Text("Clear selected QR") } }
+                    }
+                    item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Checkbox(checked = paymentActive, onCheckedChange = { paymentActive = it })
+                        Text("Activate this payment method", modifier = Modifier.padding(top = 12.dp))
+                    } }
+                    item { Button(enabled = !busy && paymentLabel.isNotBlank(), onClick = {
+                        scope.launch {
+                            busy = true
+                            runCatching {
+                                val details = org.json.JSONObject()
+                                if (paymentMethod == "UPI" || paymentMethod == "GOOGLE_PAY_UPI") details.put("upiId", upiId.trim())
+                                if (paymentMethod == "BANK_ACCOUNT" || paymentMethod == "BUSINESS_BANK_ACCOUNT") details.put("accountName", accountName.trim()).put("accountNumber", accountNumber.trim()).put("bankName", bankName.trim()).put("ifsc", ifsc.trim())
+                                api.savePaymentReceiving(paymentMethod, paymentLabel.trim(), details, if (paymentMethod == "QR_CODE") qrDataUri else null, paymentActive)
+                                message = "Payment receiving settings saved."
+                                refresh()
+                            }.onFailure { message = it.message ?: "Payment settings could not be saved" }
+                            busy = false
+                        }
+                    }) { Text("Save payment settings") } }
+                    item { OutlinedButton(enabled = !busy, onClick = { scope.launch { busy = true; runCatching { api.deletePaymentReceiving(); paymentActive = false; message = "Payment method deactivated and hidden."; refresh() }.onFailure { message = it.message ?: "Unable to deactivate" }; busy = false } }) { Text("Deactivate / Delete payment method") } }
+                    item { Text("Pending manual payment verification", style = MaterialTheme.typography.titleLarge) }
+                    if (submissions.length() == 0) item { Text("No pending transaction references.") }
+                    items((0 until submissions.length()).toList()) { index ->
+                        val row = submissions.optJSONObject(index) ?: org.json.JSONObject()
+                        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Transaction: ${row.optString("transactionId")}", style = MaterialTheme.typography.titleMedium)
+                            Text("Amount: ₹${row.optLong("amountPaise") / 100.0} • Kids: ${row.optString("kidsDeviceId")}", style = MaterialTheme.typography.bodySmall)
+                            Text("Parent: ${row.optString("parentDeviceId")} • ${row.optString("submittedAt")}", style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = !busy, onClick = { scope.launch { busy = true; runCatching { api.approvePaymentSubmission(row.optString("submissionId")); message = "Payment verified and Permit approved."; refresh() }.onFailure { message = it.message ?: "Approval failed" }; busy = false } }) { Text("Verify & approve Permit") }
+                                OutlinedButton(enabled = !busy, onClick = { scope.launch { busy = true; runCatching { api.rejectPaymentSubmission(row.optString("submissionId")); message = "Submission rejected."; refresh() }.onFailure { message = it.message ?: "Rejection failed" }; busy = false } }) { Text("Reject") }
+                            }
+                        } }
                     }
                     item { Divider() }
                     item { Text("Lifetime access requests", style = MaterialTheme.typography.titleLarge) }
