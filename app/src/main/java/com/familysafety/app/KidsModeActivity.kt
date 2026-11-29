@@ -401,6 +401,7 @@ private fun KidsModeScreen(api: KidsApi) {
     var safetyBusy by remember { mutableStateOf(false) }
     var safetyMessage by remember { mutableStateOf("Use SOS if you need urgent help. Check-In tells your linked Parent that you are safe.") }
     var lastSosId by remember { mutableStateOf("") }
+    var latestSafetyEvents by remember { mutableStateOf(JSONArray()) }
 
     val runtimeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val granted = result.values.any { it }
@@ -485,6 +486,25 @@ private fun KidsModeScreen(api: KidsApi) {
                                     safetyBusy = false
                                 }
                             }, modifier = Modifier.fillMaxWidth()) { Text("I'm Safe — Check-In") }
+                            OutlinedButton(enabled = !safetyBusy && isPaired, onClick = {
+                                scope.launch {
+                                    safetyBusy = true
+                                    runCatching { api.safetyEvents() }.onSuccess { rows ->
+                                        latestSafetyEvents = rows
+                                        val latest = rows.optJSONObject(0)
+                                        if (latest != null) {
+                                            lastSosId = if (latest.optString("eventType") == "SOS" && latest.optString("state") == "OPEN") latest.optString("id") else ""
+                                            safetyMessage = "${latest.optString("eventType")} status: ${latest.optString("state")}. ${if (latest.optString("state") == "ACKNOWLEDGED") "Parent has acknowledged." else "Refresh to check for a response."}"
+                                        } else safetyMessage = "No SOS or Check-In events have been sent from this device yet."
+                                    }.onFailure { safetyMessage = "Could not refresh Parent response: ${it.message}" }
+                                    safetyBusy = false
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Refresh Parent response") }
+                            if (latestSafetyEvents.length() > 0) {
+                                val latest = latestSafetyEvents.optJSONObject(0) ?: JSONObject()
+                                Text("Latest event: ${latest.optString("eventType")} • ${latest.optString("state")}",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                             if (lastSosId.isNotBlank()) {
                                 OutlinedButton(enabled = !safetyBusy, onClick = {
                                     scope.launch {
