@@ -299,7 +299,6 @@ private fun ActivityPage(devices: JSONArray, onOpen: (String) -> Unit, onReports
 }
 
 @Composable
-@Composable
 private fun AlertsPage(
     events: JSONArray,
     busy: Boolean,
