@@ -26,7 +26,7 @@ An Android runtime permission grant is not a 24-hour service guarantee. The user
 - API base URL still defaults to https://api.example.invalid; no production backend deployment is configured.
 - Existing docs explicitly say payment SDK checkout, verified Permit UX, FCM commands, alerts/SOS, offline queue, exports, many settings, tests and release signing remain incomplete.
 - Backend source and migrations exist, but deployment secrets, live PostgreSQL, gateway credentials, webhook, push configuration and end-to-end tests are not evidenced here.
-- Prior Android CI run failed before APK assembly due to SDK manager setup. Workflow has now been changed to use explicit $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager path for licenses and packages. The new commit is aff129d85dfd0da9315588ffb085e79d914e5543. No workflow run is currently returned for this commit; build remains unverified.
+- Prior Android debug APK assembly succeeded in run 46235626626. The Ubuntu 24.04 emulator installation step succeeded and the Kids Mode UiAutomator smoke test is currently running; no pass/fail result is available yet.
 
 ## Single-line ordered completion register
 
@@ -73,9 +73,9 @@ An Android runtime permission grant is not a 24-hour service guarantee. The user
 | 39 | Backend production deployment | BLOCKED | Real HTTPS host, PostgreSQL, migrations, secrets, monitoring, backups, restore drill and environment separation. |
 | 40 | Security hardening | INCOMPLETE | TLS, authz isolation, rate limits, replay/idempotency, secret rotation, dependency scan, threat model and audit. |
 | 41 | Backend automated tests | INCOMPLETE | Unit/integration tests for OTP, payment, permit, history expiry, role isolation and owner auth. |
-| 42 | Android automated tests | SMOKE TEST ADDED; EMULATOR STARTUP UNRESOLVED | Added UiAutomator smoke test that launches Parent Mode, opens Kids Mode offline, and checks the Kids privacy introduction, Safety Check-In and 20-step permission wizard. Full per-button, permission and failure-path test coverage remains. |
-| 43 | CI build and APK artifact | PRIOR DEBUG APK VERIFIED; CURRENT BUILD RUNNING | Android CI run 46219062821 succeeded at commit `2d15a7416ceeb31a061d5e5b4e452c63a8018f4a` and uploaded artifact 15292224148 containing `app-debug.apk` (18,180,408 bytes; SHA-256 `24e1ea8adde20a06be242078dd4f290413b1eff655622902e1d51e65508bc79f`). APK downloaded and extracted; emulator/physical installation remains untested. |
-| 44 | Emulator end-to-end tests | BLOCKED BY HOSTED EMULATOR STARTUP | Install the latest debug APK on an emulator and test Kids bootstrap, OTP pairing, access durations, Stop/Start, Parent approval, SOS/Check-In, offline replay, expiry, and permission revocation. |
+| 42 | Android automated tests | SMOKE TEST RUNNING; RESULT PENDING | Added UiAutomator smoke test that launches Parent Mode, opens Kids Mode offline, and checks the Kids privacy introduction, Safety Check-In and 20-step permission wizard. In run 46235626626 the Ubuntu 24.04 emulator setup succeeded and the smoke-test step is in progress. Full per-button, permission and failure-path test coverage remains. |
+| 43 | CI build and APK artifact | PRIOR DEBUG APK VERIFIED; CURRENT BUILD RUNNING | Earlier debug artifact 15292224148 was built and downloaded, but is not the latest workflow output. Run 46235626626 has successfully assembled the debug APK; artifact upload is pending until the emulator smoke-test step completes. |
+| 44 | Emulator end-to-end tests | IN PROGRESS; SMOKE TEST RESULT PENDING | Run 46235626626 has installed/configured the Ubuntu 24.04 emulator and is executing the initial Kids Mode UI smoke test. After it passes, broader pairing, access-duration, Stop/Start, Parent approval, SOS/Check-In, offline replay, expiry and permission-revocation tests are still required. |
 | 45 | Physical-device tests | NOT RUN | Test supported Android versions/OEM battery policies, background permission, reboot, network loss and notification delivery. No device/ADB test was available in this session. |
 | 46 | Release signing and distribution | NOT STARTED | Secure signing key outside repository, versioning, release build, signature verification and upgrade test. |
 
@@ -94,4 +94,4 @@ An Android runtime permission grant is not a 24-hour service guarantee. The user
 - Preserve Stitch visual style; do not claim pixel parity until screenshot comparison is performed.
 
 ## Current truthful release status
-NOT COMPLETE. Android build has not been verified after the workflow correction; production API URL remains placeholder; no production database/payment/FCM configuration is evidenced; end-to-end and physical-device tests have not run. This register is a complete ordered backlog, not a claim that all items have been implemented.
+NOT COMPLETE. Android debug APK assembly passed in run 46235626626, but the Kids Mode emulator smoke test is still running and not yet verified. Production API URL remains placeholder; no production database/payment/FCM configuration is evidenced; end-to-end and physical-device tests have not run. This register is a complete ordered backlog, not a claim that all items have been implemented.
