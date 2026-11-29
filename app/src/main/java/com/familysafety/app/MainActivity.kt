@@ -659,17 +659,19 @@ Renewal: ${permit.optString("renewalLabel")}""")
                 val method = paymentReceiving.optString("methodType")
                 val details = paymentReceiving.optJSONObject("details") ?: JSONObject()
                 val qrData = paymentReceiving.optString("qrDataUri")
-                val qrBitmap = remember(qrData) {
-                    runCatching {
-                        val bytes = Base64.decode(qrData.substringAfter(",", ""), Base64.DEFAULT)
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                    }.getOrNull()
-                }
-                item { StatusCard("Owner payment details • ${paymentReceiving.optString("displayName")}",
-                    "Method: $method\nOnly the currently active Owner payment method is shown here. Verify the recipient details before transferring.") }
-                if (method == "QR_CODE" && qrBitmap != null) item {
-                    Image(bitmap = qrBitmap, contentDescription = "Owner payment QR code",
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp))
+                item {
+                    val qrBitmap = remember(qrData) {
+                        runCatching {
+                            val bytes = Base64.decode(qrData.substringAfter(",", ""), Base64.DEFAULT)
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }.getOrNull()
+                    }
+                    StatusCard("Owner payment details • ${paymentReceiving.optString("displayName")}",
+                        "Method: $method\nOnly the currently active Owner payment method is shown here. Verify the recipient details before transferring.")
+                    if (method == "QR_CODE" && qrBitmap != null) {
+                        Image(bitmap = qrBitmap, contentDescription = "Owner payment QR code",
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp))
+                    }
                 }
                 items(details.keys().asSequence().toList()) { key ->
                     Text("$key: ${details.optString(key)}", color = Ink, fontSize = 13.sp)
