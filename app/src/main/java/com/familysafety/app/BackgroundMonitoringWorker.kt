@@ -16,8 +16,8 @@ internal class BackgroundMonitoringWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result = try {
-        DeviceSyncManager(applicationContext).syncOnce()
-        Result.success()
+        val sync = DeviceSyncManager(applicationContext).syncOnce()
+        if (sync.queued) Result.retry() else Result.success()
     } catch (_: Exception) {
         Result.retry()
     }
