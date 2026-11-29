@@ -208,7 +208,7 @@ internal fun KidsAccessControlPanel(
                                             if (wasActive && result.optString("status") == "PENDING_GUARDIAN") {
                                                 KidsAccessGrantStore.setEnabled(context, capability.key, false)
                                                 KidsAccessGrantStore.setPending(context, capability.key, true)
-                                                if (capability.key == "LOCATION") onLocationChanged(false)
+                                                if (capability.key == "LOCATION" || capability.key == "LOCATION_HISTORY") onLocationChanged(false)
                                                 feedback = "Waiting for Parent approval. Pairing remains connected."
                                             } else feedback = "Duration saved. Device pairing remains unchanged."
                                             revision++
@@ -258,7 +258,7 @@ internal fun KidsAccessControlPanel(
                                 when (result.optString("status")) {
                                     "ACTIVE" -> {
                                         KidsAccessGrantStore.setEnabled(context, confirmKey, true)
-                                        if (confirmKey == "LOCATION") onLocationChanged(true)
+                                        if (confirmKey == "LOCATION" || confirmKey == "LOCATION_HISTORY") onLocationChanged(true)
                                         feedback = "Sharing started. Parent–Kids pairing remains connected."
                                     }
                                     "PENDING_GUARDIAN" -> {
