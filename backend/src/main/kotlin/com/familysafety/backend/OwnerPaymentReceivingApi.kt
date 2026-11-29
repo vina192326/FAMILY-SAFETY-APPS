@@ -131,7 +131,7 @@ fun Route.ownerControlledPaymentRoutes() {
         delete("/private/settings/payment-receiving") {
             if (!ownerSessionValid(call)) return@delete call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
             familyDb.connection.use { c ->
-                c.prepareStatement("UPDATE payment_receiving_settings SET active=false,updated_at=now() WHERE singleton_key=true").use { it.executeUpdate() }
+                c.prepareStatement("DELETE FROM payment_receiving_settings WHERE singleton_key=true").use { it.executeUpdate() }
             }
             call.respond(mapOf("status" to "DEACTIVATED"))
         }
