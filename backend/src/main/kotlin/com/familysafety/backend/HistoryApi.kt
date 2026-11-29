@@ -128,11 +128,19 @@ fun Route.historyApiRoutes() {
                                 buildList { while (r.next()) add(r.getObject(1, UUID::class.java) to r.getInt(2)) }
                             }
                         }
+                        val additionalFeature = when (req.recordType) {
+                            "APP_USAGE" -> "DEVICE_ACTIVITY_HISTORY"
+                            "TELEMETRY" -> "DEVICE_REPORTS"
+                            else -> null
+                        }
                         val eligibleParents = parents.filter { (parentId, _) ->
                             parentFeatureAllowed(parentId, "BACKGROUND_SYNC") &&
                                 parentKidsDeviceAllowed(parentId, kidsId, "BACKGROUND_SYNC") &&
                                 parentFeatureAllowed(parentId, requiredCapability) &&
-                                parentKidsDeviceAllowed(parentId, kidsId, requiredCapability)
+                                parentKidsDeviceAllowed(parentId, kidsId, requiredCapability) &&
+                                (additionalFeature == null ||
+                                    (parentFeatureAllowed(parentId, additionalFeature) &&
+                                     parentKidsDeviceAllowed(parentId, kidsId, additionalFeature)))
                         }
                         if (eligibleParents.isEmpty()) {
                             c.rollback()
@@ -201,13 +209,13 @@ fun Route.historyApiRoutes() {
                                 buildList {
                                     while (r.next()) {
                                         val recordType = r.getString(2)
-                                        val feature = when (recordType) {
-                                            "LOCATION" -> "LOCATION_HISTORY"
-                                            "APP_USAGE" -> "APP_USAGE"
-                                            else -> "DEVICE_STATUS"
+                                        val features = when (recordType) {
+                                            "LOCATION" -> listOf("LOCATION_HISTORY")
+                                            "APP_USAGE" -> listOf("APP_USAGE","DEVICE_ACTIVITY_HISTORY")
+                                            else -> listOf("DEVICE_STATUS","DEVICE_REPORTS")
                                         }
-                                        if (!parentFeatureAllowed(parentId, feature) ||
-                                            !parentKidsDeviceAllowed(parentId, kidsId, feature)) continue
+                                        if (features.any { !parentFeatureAllowed(parentId, it) ||
+                                                !parentKidsDeviceAllowed(parentId, kidsId, it) }) continue
                                         val id = r.getObject(1, UUID::class.java)
                                         add(HistoryRecordResponse(
                                             id.toString(), kidsId.toString(), recordType,
