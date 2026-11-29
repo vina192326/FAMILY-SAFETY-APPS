@@ -4,19 +4,6 @@ Requires JDK 17+, PostgreSQL 14+, and real Razorpay credentials for paid flows.
 
 ## Database setup
 
-Apply SQL migrations in filename order:
-1. `db/migration/V001__initial_schema.sql`
-2. `db/migration/V002__owner_auth.sql`
-3. `db/migration/V003__seed_initial_owner_password_hashes.sql`
-4. `db/migration/V004__pairing_otp_rate_limit.sql`
-5. `db/migration/V005__dynamic_history_retention.sql`
-6. `db/migration/V006__parent_history_retention_preference.sql`
-7. `db/migration/V007__kids_permission_status.sql`
-8. `db/migration/V008__kids_live_telemetry.sql`
-9. `db/migration/V009__kids_access_grants.sql`
-10. `db/migration/V010__kids_access_grant_audit.sql`
-11. `db/migration/V011__kids_safety_events.sql`
-
 Flyway migrations V001–V012 are packaged under `src/main/resources/db/migration/` and run automatically at backend startup before API routes are served. Flyway records applied versions in `flyway_schema_history`, validates migration checksums, and stops startup if a migration fails. Back up the production database before deploying a migration-changing release. The original SQL files remain in `db/migration/` as the source audit trail. Add subscription plans explicitly; no plan prices have been invented. Amounts are in paise; duration units are MINUTES, HOURS, DAYS, MONTHS or YEARS; `capabilities` is a JSON array.
 
 ## Run
