@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
@@ -142,7 +143,20 @@ internal object KidsSyncScheduler {
 
 internal class KidsPendingSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
-        KidsApi(applicationContext).flushPendingSync()
+        val context = applicationContext
+        val api = KidsApi(context)
+        api.flushPendingSync()
+        val snapshot = permissionSnapshot(context)
+        api.uploadPermissions(snapshot)
+        val telemetry = collectKidsTelemetry(context, backgroundWorker = true)
+        if (telemetry.length() > 0) {
+            val capturedAt = Instant.now().toString()
+            api.uploadTelemetry(capturedAt, telemetry)
+            if (KidsAccessGrantStore.active(context, "APP_USAGE") && telemetry.has("foregroundAppLabel")) {
+                api.uploadHistory("APP_USAGE", capturedAt,
+                    JSONObject().put("foregroundAppLabel", telemetry.optString("foregroundAppLabel")))
+            }
+        }
         Result.success()
     } catch (_: Exception) {
         Result.retry()
