@@ -253,9 +253,13 @@ fun Route.ownerAuthenticationRoutes() {
     }
 }
 
-/** Public read-only support contact; only a valid Owner session can change it. */
+/** Parent-only support contact. The public endpoint never exposes the Owner-managed number. */
 fun Route.publicSupportRoutes() {
     get("/v1/support/contact") {
+        if (call.deviceId("PARENT") == null) {
+            call.respond(HttpStatusCode.Unauthorized, OwnerError("Parent device authentication required."))
+            return@get
+        }
         val value = ownerDb.connection.use { connection ->
             connection.prepareStatement("SELECT setting_value FROM app_settings WHERE setting_key='whatsapp_support_number'")
                 .use { statement -> statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else "" } }
