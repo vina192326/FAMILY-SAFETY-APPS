@@ -95,3 +95,5 @@ This app does not implement covert Accessibility clicks/swipes, hidden camera/mi
 - Updated the instrumentation test to use Compose semantics for locating and clicking the Parent dashboard's Kids Mode control, then UiAutomator for the separately launched Kids activity. Added the matching Compose UI test dependencies.
 - Verification runs 46242596114 and 46242598182 were automatically started by the commits. Their final result must be checked before claiming the emulator smoke test passes.
 - Debug APK assembly is verified, but it is not a signed release APK. Production backend URL, deployment secrets, Razorpay webhook activation, Firebase/FCM configuration and physical-device acceptance remain external release gates.
+
+- The smoke-test selector was further corrected to scroll the Kids screen before checking the Safety Check-In and 20-step setup sections, which are below the initial viewport. Latest verification run 46242705405 (commit 11e51dc85931f0dd55fae8060b41dc05a893f86c) is running; its final outcome is not yet available.
