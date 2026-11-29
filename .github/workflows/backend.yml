@@ -14,6 +14,25 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: familysafety
+          POSTGRES_USER: familysafety
+          POSTGRES_PASSWORD: test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U familysafety -d familysafety"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: jdbc:postgresql://localhost:5432/familysafety
+      DATABASE_USER: familysafety
+      DATABASE_PASSWORD: test_password
+      PORT: 8080
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -25,3 +44,21 @@ jobs:
           gradle-version: "8.9"
       - name: Build and test backend
         run: gradle -p backend clean build
+      - name: Start backend and verify automatic database migrations
+        run: |
+          gradle -p backend run > /tmp/family-backend.log 2>&1 &
+          echo $! > /tmp/family-backend.pid
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8080/health; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail http://127.0.0.1:8080/health
+          docker exec "$POSTGRES_CONTAINER_ID" true 2>/dev/null || true
+          PGPASSWORD="$DATABASE_PASSWORD" psql "$DATABASE_URL" -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank;"
+        env:
+          DATABASE_URL: jdbc:postgresql://localhost:5432/familysafety
+          DATABASE_USER: familysafety
+          DATABASE_PASSWORD: test_password
+
