@@ -289,7 +289,6 @@ fun Route.familyApiRoutes() {
                     p.executeQuery().use { r -> if (r.next()) arrayOf(r.getString(1), r.getLong(2), r.getString(3), r.getObject(4, UUID::class.java), r.getObject(5, UUID::class.java), r.getString(6)) else null }
                 }
             } ?: return@post call.familyFail("ORDER_NOT_FOUND", HttpStatusCode.NotFound)
-            if (order[5] != "CREATED") return@post call.familyFail("ORDER_ALREADY_PROCESSED", HttpStatusCode.Conflict)
             val key = familyEnv("RAZORPAY_KEY_ID")
             val secret = familyEnv("RAZORPAY_KEY_SECRET")
             if (key.isBlank() || secret.isBlank()) return@post call.familyFail("PAYMENT_GATEWAY_NOT_CONFIGURED", HttpStatusCode.ServiceUnavailable)
@@ -313,10 +312,28 @@ fun Route.familyApiRoutes() {
             val result = familyDb.connection.use { c ->
                 c.autoCommit = false
                 try {
-                    c.prepareStatement("SELECT status FROM payment_orders WHERE id=? FOR UPDATE").use { p ->
+                    val currentOrder = c.prepareStatement("SELECT status,gateway_payment_id FROM payment_orders WHERE id=? FOR UPDATE").use { p ->
                         p.setObject(1, orderId)
-                        p.executeQuery().use { r -> if (!r.next() || r.getString(1) != "CREATED") throw IllegalStateException("ORDER_ALREADY_PROCESSED") }
+                        p.executeQuery().use { r ->
+                            if (!r.next()) throw IllegalStateException("ORDER_NOT_FOUND")
+                            r.getString(1) to r.getString(2)
+                        }
                     }
+                    if (currentOrder.first == "CAPTURED") {
+                        if (currentOrder.second != req.gatewayPaymentId)
+                            throw IllegalStateException("ORDER_ALREADY_PROCESSED")
+                        val existingPermit = c.prepareStatement(
+                            "SELECT public_code,expires_at FROM permits WHERE payment_order_id=?"
+                        ).use { p ->
+                            p.setObject(1, orderId)
+                            p.executeQuery().use { r -> if (r.next()) r.getString(1) to r.getObject(2).toString() else null }
+                        } ?: throw IllegalStateException("PERMIT_NOT_FOUND")
+                        c.commit()
+                        return@use VerifyPaymentResponse(
+                            "VERIFIED_AND_LINKED", existingPermit.first, existingPermit.second, (order[3] as UUID).toString()
+                        )
+                    }
+                    if (currentOrder.first != "CREATED") throw IllegalStateException("ORDER_ALREADY_PROCESSED")
                     val duration = c.prepareStatement("SELECT duration_value,duration_unit FROM subscription_plans WHERE id=? AND active=true").use { p ->
                         p.setObject(1, order[4]); p.executeQuery().use { r -> if (r.next()) r.getInt(1) to r.getString(2) else null }
                     } ?: throw IllegalStateException("PLAN_UNAVAILABLE")
