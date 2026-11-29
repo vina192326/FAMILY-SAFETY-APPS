@@ -1,0 +1,32 @@
+name: AI Studio Kids UI CI
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - ".github/workflows/ai-studio-ui.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - ".github/workflows/ai-studio-ui.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-web-preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Build Kids Mode web preview
+        run: npm run build
