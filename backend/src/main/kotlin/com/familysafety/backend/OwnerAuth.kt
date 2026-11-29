@@ -48,6 +48,9 @@ data class OwnerError(val message: String)
 
 private const val OWNER_GENERIC_ERROR = "Invalid User ID or Password."
 
+@kotlinx.serialization.Serializable
+data class OwnerSupportSettingsRequest(val whatsappNumber: String)
+
 /**
  * Seeds only BCrypt hashes supplied by deployment secret OWNER_PASSWORD_HASHES.
  * This is deliberately insert-once: after an Owner rotates the password, a restart
@@ -138,6 +141,53 @@ fun Route.ownerAuthenticationRoutes() {
                 }
             }
             call.respond(OwnerLoginResponse(rawToken, expiry.toString()))
+        }
+
+        fun ownerSessionValid(): Boolean {
+            val bearer = call.request.headers["Authorization"]
+                ?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim()
+                ?: return false
+            val tokenHash = ownerSha(bearer + ownerEnv("TOKEN_PEPPER"))
+            return ownerDb.connection.use { connection ->
+                connection.prepareStatement(
+                    "SELECT 1 FROM owner_sessions WHERE token_hash=? AND revoked_at IS NULL AND expires_at>now()"
+                ).use { statement ->
+                    statement.setString(1, tokenHash)
+                    statement.executeQuery().use { it.next() }
+                }
+            }
+        }
+
+        get("/settings/support") {
+            if (!ownerSessionValid()) {
+                call.respond(HttpStatusCode.Unauthorized, OwnerError("Owner session required."))
+                return@get
+            }
+            val value = ownerDb.connection.use { connection ->
+                connection.prepareStatement("SELECT setting_value FROM app_settings WHERE setting_key='whatsapp_support_number'")
+                    .use { statement -> statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else "" } }
+            }
+            call.respond(mapOf("whatsappNumber" to value))
+        }
+
+        post("/settings/support") {
+            if (!ownerSessionValid()) {
+                call.respond(HttpStatusCode.Unauthorized, OwnerError("Owner session required."))
+                return@post
+            }
+            val request = runCatching { call.receive<OwnerSupportSettingsRequest>() }.getOrNull()
+            val number = request?.whatsappNumber?.filter { it.isDigit() }
+            if (number == null || number.length !in 8..15) {
+                call.respond(HttpStatusCode.BadRequest, OwnerError("Enter a WhatsApp number with country code (8–15 digits)."))
+                return@post
+            }
+            ownerDb.connection.use { connection ->
+                connection.prepareStatement(
+                    "INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES ('whatsapp_support_number',?,now()) " +
+                        "ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=now()"
+                ).use { statement -> statement.setString(1, number); statement.executeUpdate() }
+            }
+            call.respond(mapOf("status" to "SAVED", "whatsappNumber" to number))
         }
 
         post("/password") {
