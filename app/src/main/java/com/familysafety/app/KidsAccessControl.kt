@@ -218,7 +218,7 @@ internal fun KidsAccessControlPanel(
                             }
                         }
                         Button(onClick = {
-                            if (enabled) {
+                            if (enabled || waiting) {
                                 KidsAccessGrantStore.setEnabled(context, capability.key, false)
                                 if (capability.key == "LOCATION") onLocationChanged(false)
                                 revision++
@@ -228,7 +228,7 @@ internal fun KidsAccessControlPanel(
                                         .onFailure { feedback = "Stopped locally. Server will enforce the stop when the app reconnects." }
                                 }
                             } else pending = capability.key
-                        }) { Text(if (enabled) "Stop" else "Start") }
+                        }) { Text(when { enabled -> "Stop"; waiting -> "Cancel request"; else -> "Start" }) }
                     }
                 }
             }
