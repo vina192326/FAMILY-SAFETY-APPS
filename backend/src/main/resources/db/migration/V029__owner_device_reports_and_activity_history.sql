@@ -8,4 +8,4 @@ ALTER TABLE parent_kids_device_controls
     ALTER COLUMN enabled_features SET DEFAULT '["LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","BACKGROUND_SYNC","DEVICE_REPORTS","DEVICE_ACTIVITY_HISTORY"]'::jsonb;
 UPDATE parent_kids_device_controls
 SET enabled_features = enabled_features || '["DEVICE_REPORTS","DEVICE_ACTIVITY_HISTORY"]'::jsonb
-WHERE enabled_features IS NOT NULL;
+WHERE enabled_features = '["LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","BACKGROUND_SYNC"]'::jsonb;
