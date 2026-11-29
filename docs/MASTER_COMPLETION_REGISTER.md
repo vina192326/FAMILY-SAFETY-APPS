@@ -79,6 +79,9 @@ An Android runtime permission grant is not a 24-hour service guarantee. The user
 | 45 | Physical-device tests | NOT RUN | Test supported Android versions/OEM battery policies, background permission, reboot, network loss and notification delivery. |
 | 46 | Release signing and distribution | NOT STARTED | Secure signing key outside repository, versioning, release build, signature verification and upgrade test. |
 
+
+| 47 | Kids per-capability Access Duration & Approval (1h to Lifetime) | SPEC COMMITTED / IMPLEMENTATION PENDING | Kids Settings UI, guardian approval flow, server UTC expiry, permission re-checks, revocation and offline/reboot tests; see `docs/KIDS_ACCESS_DURATION_APPROVAL.md`. |
+
 ## Important acceptance rules
 - "Permission granted for 24 hours" must never be represented as guaranteed uninterrupted Android access. Display a 24-hour authorization/access lease only as a server-side policy while separately showing live Android permission/service status.
 - A permission request is not proof of grant. Re-check actual Android permission/AppOps state on resume and before collection.
