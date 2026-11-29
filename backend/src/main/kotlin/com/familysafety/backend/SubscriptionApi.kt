@@ -7,6 +7,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -25,6 +26,7 @@ import java.util.UUID
     val capabilities: List<String> = emptyList(),
     val isPublic: Boolean = true
 )
+@Serializable data class OwnerPlanUpdateRequest(val name: String, val amountPaise: Long, val currency: String = "INR", val durationValue: Int, val durationUnit: String, val historyDays: Int = 7, val capabilities: List<String> = emptyList(), val isPublic: Boolean = true, val active: Boolean = true)
 @Serializable data class ParentLifetimeRequest(val pairingSessionId: String)
 @Serializable data class PermitRenewalSummary(val previousPermitCode: String, val replacementPermitCode: String, val planName: String, val amountPaise: Long, val currency: String, val renewedAt: String)
 @Serializable data class OwnerPlanSummary(val id: String, val name: String, val amountPaise: Long, val currency: String, val durationValue: Int, val durationUnit: String, val historyDays: Int, val capabilities: List<String>, val isPublic: Boolean, val active: Boolean)
@@ -88,6 +90,31 @@ fun Route.subscriptionAndLifetimeRoutes() {
             call.respond(HttpStatusCode.Created, mapOf("id" to id.toString(), "status" to "CREATED"))
         }
 
+        put("/private/subscription/plans/{planId}") {
+            if (!ownerSessionValid(call)) return@put call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val planId = call.parameters["planId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                ?: return@put call.familyFail("PLAN_ID_INVALID")
+            val req = runCatching { call.receive<OwnerPlanUpdateRequest>() }.getOrNull()
+                ?: return@put call.familyFail("PLAN_INVALID")
+            val unit = req.durationUnit.uppercase()
+            if (req.name.isBlank() || req.name.length > 100 || req.amountPaise !in 1..100_000_000_00L ||
+                req.currency.uppercase() != "INR" || !validPlanDuration(req.durationValue, unit) ||
+                req.historyDays !in 0..365 || req.capabilities.size > 30 || req.capabilities.any { it.length !in 1..64 })
+                return@put call.familyFail("PLAN_INVALID")
+            val changed = familyDb.connection.use { c ->
+                c.prepareStatement("""UPDATE subscription_plans SET name=?,amount_paise=?,currency='INR',
+                    duration_value=?,duration_unit=?,history_days=?,capabilities=?::jsonb,is_public=?,active=?
+                    WHERE id=? AND is_lifetime_plan=false""").use { p ->
+                    p.setString(1,req.name.trim()); p.setLong(2,req.amountPaise)
+                    p.setInt(3,req.durationValue); p.setString(4,unit); p.setInt(5,req.historyDays)
+                    p.setString(6,Json.encodeToString(req.capabilities.distinct()))
+                    p.setBoolean(7,req.isPublic); p.setBoolean(8,req.active); p.setObject(9,planId)
+                    p.executeUpdate()
+                }
+            }
+            if (changed != 1) return@put call.familyFail("PLAN_NOT_FOUND", HttpStatusCode.NotFound)
+            call.respond(mapOf("id" to planId.toString(), "status" to "UPDATED", "active" to req.active))
+        }
         post("/parent/lifetime-requests") {
             val parentId = call.deviceId("PARENT") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             val req = runCatching { call.receive<ParentLifetimeRequest>() }.getOrNull()
