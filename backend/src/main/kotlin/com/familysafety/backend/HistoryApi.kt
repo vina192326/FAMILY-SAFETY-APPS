@@ -103,6 +103,13 @@ fun Route.historyApiRoutes() {
                 }
             }
             if (!grantActive) return@post call.familyFail("HISTORY_ACCESS_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
+            val requiredOsPermission = when (req.recordType) {
+                "LOCATION" -> "LOCATION_FOREGROUND"
+                "APP_USAGE" -> "USAGE_ACCESS"
+                else -> null
+            }
+            if (requiredOsPermission != null && !kidsPermissionIsFreshAndGranted(kidsId, requiredOsPermission))
+                return@post call.familyFail("ANDROID_PERMISSION_NOT_CONFIRMED", HttpStatusCode.Forbidden)
             val parentId = familyDb.connection.use { c ->
                 c.prepareStatement(
                     """SELECT b.parent_device_id FROM device_bindings b
