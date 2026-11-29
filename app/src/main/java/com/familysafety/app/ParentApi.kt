@@ -87,6 +87,15 @@ class ParentApi(private val context: Context) {
 
     suspend fun devices(): JSONArray = JSONArray(request("/v1/parent/devices"))
 
+    /** All Kids devices linked to this Parent installation, including online state. */
+    suspend fun linkedDevices(): JSONArray = JSONArray(request("/v1/parent/device-links"))
+
+    suspend fun heartbeat(): JSONObject = JSONObject(request("/v1/parent/heartbeat", "POST", JSONObject()))
+
+    /** Disconnects only this Parent installation from the selected Kids device. */
+    suspend fun disconnectKidsDevice(kidsDeviceId: String): JSONObject =
+        JSONObject(request("/v1/parent/device-links/$kidsDeviceId", "DELETE"))
+
     suspend fun validatePairingOtp(otp: String): JSONObject =
         JSONObject(request("/v1/parent/pairing/validate", "POST", JSONObject().put("otp", otp)))
 
