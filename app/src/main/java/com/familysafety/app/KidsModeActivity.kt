@@ -375,16 +375,18 @@ private fun KidsModeScreen(api: KidsApi) {
                 }
                 item {
                     KidsAccessControlPanel(context, api) { enabled ->
+                        val locationOrHistoryActive = KidsAccessGrantStore.active(context, "LOCATION") ||
+                            KidsAccessGrantStore.active(context, "LOCATION_HISTORY")
                         if (!enabled) {
-                            context.stopService(Intent(context, KidsLocationShareService::class.java))
-                            message = "Location sharing stopped. Parent–Kids pairing remains linked."
+                            if (!locationOrHistoryActive) context.stopService(Intent(context, KidsLocationShareService::class.java))
+                            message = if (locationOrHistoryActive) "One location feature stopped; the other approved location feature remains active. Pairing is unchanged."
+                                else "Location collection stopped. Parent–Kids pairing remains linked."
                         } else if (!permissionGranted(context, "LOCATION_FOREGROUND")) {
-                            KidsAccessGrantStore.setEnabled(context, "LOCATION", false)
                             message = "Android location permission is not granted. Sharing remains stopped; grant it on this Kids device first."
                         } else {
                             runCatching { context.startForegroundService(Intent(context, KidsLocationShareService::class.java)) }
-                                .onSuccess { message = "Location sharing started with a visible Android notification. Pairing remains linked." }
-                                .onFailure { KidsAccessGrantStore.setEnabled(context, "LOCATION", false); message = "Unable to start location service: ${it.message}" }
+                                .onSuccess { message = "Approved location feature started with a visible Android notification. Pairing remains linked." }
+                                .onFailure { message = "Unable to start location service: ${it.message}" }
                         }
                     }
                 }
@@ -417,16 +419,20 @@ class KidsLocationShareService : Service() {
     private lateinit var api: KidsApi
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            if (!KidsAccessGrantStore.active(this@KidsLocationShareService, "LOCATION")) {
+            val liveLocationActive = KidsAccessGrantStore.active(this@KidsLocationShareService, "LOCATION")
+            val locationHistoryActive = KidsAccessGrantStore.active(this@KidsLocationShareService, "LOCATION_HISTORY")
+            if (!liveLocationActive && !locationHistoryActive) {
                 stopSelf()
                 return
             }
             serviceScope.launch {
                 runCatching {
                     val payload = collectKidsTelemetry(this@KidsLocationShareService)
-                    payload.put("latitude", location.latitude)
-                    payload.put("longitude", location.longitude)
-                    payload.put("accuracyMeters", location.accuracy.toDouble())
+                    if (liveLocationActive) {
+                        payload.put("latitude", location.latitude)
+                        payload.put("longitude", location.longitude)
+                        payload.put("accuracyMeters", location.accuracy.toDouble())
+                    }
                     if (!KidsAccessGrantStore.active(this@KidsLocationShareService, "DEVICE_STATUS")) {
                         payload.remove("batteryPercent")
                         payload.remove("charging")
@@ -436,8 +442,8 @@ class KidsLocationShareService : Service() {
                         payload.remove("foregroundAppLabel")
                     }
                     val captured = Instant.now().toString()
-                    api.uploadTelemetry(captured, payload)
-                    if (KidsAccessGrantStore.active(this@KidsLocationShareService, "LOCATION_HISTORY")) {
+                    if (payload.length() > 0) api.uploadTelemetry(captured, payload)
+                    if (locationHistoryActive) {
                         api.uploadHistory("LOCATION", captured, JSONObject()
                             .put("latitude", location.latitude)
                             .put("longitude", location.longitude)
@@ -485,7 +491,8 @@ class KidsLocationShareService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!KidsAccessGrantStore.active(this, "LOCATION")) {
+        if (!KidsAccessGrantStore.active(this, "LOCATION") &&
+            !KidsAccessGrantStore.active(this, "LOCATION_HISTORY")) {
             stopSelf()
             return START_NOT_STICKY
         }
