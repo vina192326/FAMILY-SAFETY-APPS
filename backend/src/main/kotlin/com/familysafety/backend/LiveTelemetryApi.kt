@@ -25,7 +25,7 @@ import javax.crypto.spec.SecretKeySpec
 
 @Serializable data class KidsTelemetryRequest(val capturedAt: String, val payloadJson: String)
 private val telemetryRandom = SecureRandom()
-private val allowedTelemetryFields = setOf("latitude", "longitude", "accuracyMeters", "batteryPercent", "charging", "networkType", "foregroundAppLabel", "screenState", "networkValidated", "locationPermission", "usageAccessPermission")
+private val allowedTelemetryFields = setOf("latitude", "longitude", "accuracyMeters", "batteryPercent", "charging", "networkType", "foregroundAppLabel", "screenState", "networkValidated", "availableStorageBytes", "batteryTemperatureC", "locationPermission", "usageAccessPermission")
 private fun telemetryEncrypt(id: UUID, raw: ByteArray): Pair<ByteArray, ByteArray> {
     val key = Base64.getDecoder().decode(familyEnv("HISTORY_ENCRYPTION_KEY_BASE64"))
     require(key.size == 32)
@@ -71,7 +71,7 @@ fun Route.liveTelemetryRoutes() {
             }
             val needsLocation = payload.containsKey("latitude") || payload.containsKey("longitude")
             val needsUsage = payload.containsKey("foregroundAppLabel")
-            val needsDeviceStatus = payload.containsKey("batteryPercent") || payload.containsKey("charging") || payload.containsKey("networkType") || payload.containsKey("screenState") || payload.containsKey("networkValidated")
+            val needsDeviceStatus = payload.containsKey("batteryPercent") || payload.containsKey("charging") || payload.containsKey("networkType") || payload.containsKey("screenState") || payload.containsKey("networkValidated") || payload.containsKey("availableStorageBytes") || payload.containsKey("batteryTemperatureC")
             if (needsLocation && "LOCATION" !in activeGrants)
                 return@post call.familyFail("LOCATION_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
             if (needsLocation && !kidsPermissionIsFreshAndGranted(kidsId, "LOCATION_FOREGROUND"))
