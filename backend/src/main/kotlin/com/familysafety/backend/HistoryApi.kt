@@ -112,38 +112,54 @@ fun Route.historyApiRoutes() {
             }
             if (requiredOsPermission != null && !kidsPermissionIsFreshAndGranted(kidsId, requiredOsPermission))
                 return@post call.familyFail("ANDROID_PERMISSION_NOT_CONFIRMED", HttpStatusCode.Forbidden)
-            val parentId = familyDb.connection.use { c ->
-                c.prepareStatement(
-                    """SELECT b.parent_device_id FROM device_bindings b
-                       JOIN permits p ON p.id=b.permit_id
-                       WHERE b.kids_device_id=? AND b.revoked_at IS NULL
-                         AND p.revoked_at IS NULL AND p.expires_at>now()"""
-                ).use { p ->
-                    p.setObject(1, kidsId)
-                    p.executeQuery().use { r -> if (r.next()) r.getObject(1, UUID::class.java) else null }
+            val storedIds = runCatching {
+                familyDb.connection.use { c ->
+                    c.autoCommit = false
+                    try {
+                        val parents = c.prepareStatement(
+                            """SELECT b.parent_device_id,COALESCE(pref.offline_retention_hours,168)
+                               FROM device_bindings b JOIN permits p ON p.id=b.permit_id
+                               LEFT JOIN parent_history_preferences pref ON pref.parent_device_id=b.parent_device_id
+                               WHERE b.kids_device_id=? AND b.revoked_at IS NULL
+                                 AND p.revoked_at IS NULL AND p.expires_at>now()"""
+                        ).use { p ->
+                            p.setObject(1, kidsId)
+                            p.executeQuery().use { r ->
+                                buildList { while (r.next()) add(r.getObject(1, UUID::class.java) to r.getInt(2)) }
+                            }
+                        }
+                        if (parents.isEmpty()) {
+                            c.rollback()
+                            return@use null
+                        }
+                        val ids = parents.map { (parentId, retentionHours) ->
+                            val id = UUID.randomUUID()
+                            val encrypted = encryptHistory(id, req.payloadJson.toByteArray())
+                            c.prepareStatement(
+                                """INSERT INTO history_records
+                                   (id,kids_device_id,parent_device_id,record_type,occurred_at,delete_at,payload_iv,payload_ciphertext)
+                                   VALUES(?,?,?,?,?,now()+(? * interval '1 hour'),?,?)"""
+                            ).use { p ->
+                                p.setObject(1, id); p.setObject(2, kidsId); p.setObject(3, parentId)
+                                p.setString(4, req.recordType); p.setObject(5, OffsetDateTime.ofInstant(occurred, ZoneOffset.UTC))
+                                p.setInt(6, retentionHours); p.setBytes(7, encrypted.first); p.setBytes(8, encrypted.second); p.executeUpdate()
+                            }
+                            id.toString()
+                        }
+                        c.commit()
+                        ids
+                    } catch (e: Exception) {
+                        c.rollback()
+                        throw e
+                    } finally { c.autoCommit = true }
                 }
+            }.getOrElse {
+                return@post call.familyFail("HISTORY_STORAGE_FAILED", HttpStatusCode.InternalServerError)
             } ?: return@post call.familyFail("NO_VALID_BINDING", HttpStatusCode.Forbidden)
-            val retentionHours = familyDb.connection.use { c ->
-                c.prepareStatement("SELECT offline_retention_hours FROM parent_history_preferences WHERE parent_device_id=?").use { p ->
-                    p.setObject(1, parentId); p.executeQuery().use { r -> if (r.next()) r.getInt(1) else 168 }
-                }
-            }
-            val id = UUID.randomUUID()
-            val encrypted = runCatching { encryptHistory(id, req.payloadJson.toByteArray()) }.getOrElse {
-                return@post call.familyFail("HISTORY_ENCRYPTION_UNAVAILABLE", HttpStatusCode.ServiceUnavailable)
-            }
-            familyDb.connection.use { c ->
-                c.prepareStatement(
-                    """INSERT INTO history_records
-                       (id,kids_device_id,parent_device_id,record_type,occurred_at,delete_at,payload_iv,payload_ciphertext)
-                       VALUES(?,?,?,?,?,now()+(? * interval '1 hour'),?,?)"""
-                ).use { p ->
-                    p.setObject(1, id); p.setObject(2, kidsId); p.setObject(3, parentId)
-                    p.setString(4, req.recordType); p.setObject(5, OffsetDateTime.ofInstant(occurred, ZoneOffset.UTC))
-                    p.setInt(6, retentionHours); p.setBytes(7, encrypted.first); p.setBytes(8, encrypted.second); p.executeUpdate()
-                }
-            }
-            call.respond(HttpStatusCode.Accepted, mapOf("status" to "STORED", "recordId" to id.toString(), "offlineRetentionHours" to retentionHours))
+            call.respond(HttpStatusCode.Accepted, mapOf(
+                "status" to "STORED", "recordId" to storedIds.first(),
+                "recordIds" to storedIds, "linkedParentCount" to storedIds.size
+            ))
         }
 
         get("/parent/history") {
