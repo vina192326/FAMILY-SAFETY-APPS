@@ -254,7 +254,7 @@ fun Route.familyApiRoutes() {
             val sessionId = runCatching { UUID.fromString(req.pairingSessionId) }.getOrNull() ?: return@post call.familyFail("PAIRING_SESSION_INVALID")
             val planId = runCatching { UUID.fromString(req.planId) }.getOrNull() ?: return@post call.familyFail("PLAN_UNAVAILABLE")
             val target = familyDb.connection.use { c ->
-                c.prepareStatement("SELECT s.kids_device_id,p.amount_paise,p.currency FROM pairing_sessions s JOIN subscription_plans p ON p.id=? WHERE s.id=? AND s.parent_device_id=? AND s.expires_at>now() AND p.active=true").use { p ->
+                c.prepareStatement("SELECT s.kids_device_id,p.amount_paise,p.currency FROM pairing_sessions s JOIN subscription_plans p ON p.id=? WHERE s.id=? AND s.parent_device_id=? AND s.expires_at>now() AND p.active=true AND p.is_public=true AND p.is_lifetime_plan=false").use { p ->
                     p.setObject(1, planId); p.setObject(2, sessionId); p.setObject(3, parentId)
                     p.executeQuery().use { r -> if (r.next()) Triple(r.getObject(1, UUID::class.java), r.getLong(2), r.getString(3)) else null }
                 }
