@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -70,6 +71,21 @@ fun initializeOwnerAuthentication() {
                 configured.distinct().forEach { hash -> statement.setString(1, hash); statement.addBatch() }
                 statement.executeBatch()
             }
+        }
+    }
+}
+
+private fun ownerSessionValid(call: ApplicationCall): Boolean {
+    val bearer = call.request.headers["Authorization"]
+        ?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim()
+        ?: return false
+    val tokenHash = ownerSha(bearer + ownerEnv("TOKEN_PEPPER"))
+    return ownerDb.connection.use { connection ->
+        connection.prepareStatement(
+            "SELECT 1 FROM owner_sessions WHERE token_hash=? AND revoked_at IS NULL AND expires_at>now()"
+        ).use { statement ->
+            statement.setString(1, tokenHash)
+            statement.executeQuery().use { it.next() }
         }
     }
 }
@@ -143,23 +159,8 @@ fun Route.ownerAuthenticationRoutes() {
             call.respond(OwnerLoginResponse(rawToken, expiry.toString()))
         }
 
-        fun ownerSessionValid(): Boolean {
-            val bearer = call.request.headers["Authorization"]
-                ?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim()
-                ?: return false
-            val tokenHash = ownerSha(bearer + ownerEnv("TOKEN_PEPPER"))
-            return ownerDb.connection.use { connection ->
-                connection.prepareStatement(
-                    "SELECT 1 FROM owner_sessions WHERE token_hash=? AND revoked_at IS NULL AND expires_at>now()"
-                ).use { statement ->
-                    statement.setString(1, tokenHash)
-                    statement.executeQuery().use { it.next() }
-                }
-            }
-        }
-
         get("/settings/support") {
-            if (!ownerSessionValid()) {
+            if (!ownerSessionValid(call)) {
                 call.respond(HttpStatusCode.Unauthorized, OwnerError("Owner session required."))
                 return@get
             }
