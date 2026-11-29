@@ -98,13 +98,14 @@ fun Route.razorpayWebhookRoutes() {
                 familyDb.connection.use { c ->
                     c.autoCommit = false
                     try {
-                        val duplicate = c.prepareStatement(
-                            "SELECT 1 FROM razorpay_webhook_events WHERE event_id=?"
+                        val claimedEvent = c.prepareStatement(
+                            """INSERT INTO razorpay_webhook_events(event_id,event_type,gateway_payment_id)
+                               VALUES(?,?,?) ON CONFLICT(event_id) DO NOTHING"""
                         ).use { p ->
-                            p.setString(1, eventId)
-                            p.executeQuery().use { it.next() }
+                            p.setString(1, eventId); p.setString(2, eventType); p.setString(3, payment.id)
+                            p.executeUpdate()
                         }
-                        if (duplicate) {
+                        if (claimedEvent == 0) {
                             c.commit()
                             return@use "DUPLICATE"
                         }
@@ -128,9 +129,6 @@ fun Route.razorpayWebhookRoutes() {
 
                         if (order[6] == "CAPTURED") {
                             if (order[7] != payment.id) throw IllegalStateException("ORDER_ALREADY_CAPTURED")
-                            c.prepareStatement(
-                                "INSERT INTO razorpay_webhook_events(event_id,event_type,gateway_payment_id) VALUES(?,?,?)"
-                            ).use { p -> p.setString(1, eventId); p.setString(2, eventType); p.setString(3, payment.id); p.executeUpdate() }
                             c.commit()
                             return@use "ALREADY_VERIFIED"
                         }
@@ -183,11 +181,6 @@ fun Route.razorpayWebhookRoutes() {
                             "INSERT INTO device_bindings(kids_device_id,parent_device_id,permit_id) VALUES(?,?,?)"
                         ).use { p ->
                             p.setObject(1, order[2]); p.setObject(2, order[1]); p.setObject(3, permitId); p.executeUpdate()
-                        }
-                        c.prepareStatement(
-                            "INSERT INTO razorpay_webhook_events(event_id,event_type,gateway_payment_id) VALUES(?,?,?)"
-                        ).use { p ->
-                            p.setString(1, eventId); p.setString(2, eventType); p.setString(3, payment.id); p.executeUpdate()
                         }
                         c.commit()
                         "PERMIT_ISSUED"
