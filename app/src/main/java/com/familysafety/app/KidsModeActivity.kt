@@ -538,7 +538,17 @@ private fun KidsModeScreen(api: KidsApi) {
                         }
                     }
                 } else if (stepIndex >= 20) {
-                    item { Card { Column(Modifier.padding(16.dp)) { Text("Setup review complete", fontWeight = FontWeight.Bold); Text("You can revisit Android Settings at any time. Only enabled and supported permissions are reported to the linked Parent.") } } }
+                    item {
+                        Card {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Setup review complete", fontWeight = FontWeight.Bold)
+                                Text("You can revisit Android Settings at any time. Only enabled and supported permissions are reported to the linked Parent.")
+                                OutlinedButton(onClick = { stepIndex = 0; message = "Review the 20 permission steps again." }) {
+                                    Text("Review all 20 steps again")
+                                }
+                            }
+                        }
+                    }
                 }
                 item {
                     KidsAccessControlPanel(context, api) { requestedEnabled ->
