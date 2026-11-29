@@ -69,7 +69,13 @@ import java.time.Instant
 class KidsModeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        KidsSyncScheduler.schedulePeriodic(this)
         setContent { KidsModeScreen(KidsApi(this)) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        KidsSyncScheduler.enqueue(this)
     }
 }
 
@@ -243,9 +249,16 @@ internal class KidsApi(private val context: Context) {
         }
     }
 
-    suspend fun changeAccessGrant(capability: String, durationCode: String, action: String): JSONObject =
-        JSONObject(request("/v1/kids/access-grants/$capability", "POST",
-            JSONObject().put("durationCode", durationCode).put("action", action)))
+    suspend fun changeAccessGrant(capability: String, durationCode: String, action: String): JSONObject {
+        val body = JSONObject().put("durationCode", durationCode).put("action", action)
+        return try { JSONObject(request("/v1/kids/access-grants/$capability", "POST", body)) }
+        catch (e: Exception) {
+            if (!queueOnNetworkFailure(e)) throw e
+            KidsPendingSyncStore.enqueue(context, "/v1/kids/access-grants/$capability", body, emptyList())
+            JSONObject().put("status", "QUEUED").put("capability", capability).put("durationCode", durationCode)
+                .put("pairingChanged", false)
+        }
+    }
     suspend fun accessGrants(): JSONArray = JSONArray(request("/v1/kids/access-grants"))
     fun deviceId(): String = prefs.getString("device_id", "").orEmpty()
 }
