@@ -1,6 +1,6 @@
 # Kids Access Duration & Approval Settings
 
-Status: PARTIAL SOURCE IMPLEMENTATION COMMITTED — Kids duration/Stop/Start UI, server grant routes, PostgreSQL migration, telemetry authorization checks, Parent approval API/UI, and pairing reconnect behavior are in source. Android APK build, database migration application, production deployment, and device/end-to-end tests remain unverified.
+Status: SOURCE IMPLEMENTATION COMMITTED — Kids duration/Stop/Start UI, server grant routes, V009/V010 migrations, telemetry/history authorization, Parent approval API/UI, pairing reconnect, encrypted offline outbox, WorkManager sync, visible location Stop notification, consent-checked reboot recovery, and SOS/Check-In event routes/UI are in source. Android APK build and device tests are still pending; V009-V011 migrations are not applied to a live database; production deployment and push delivery are not configured.
 
 ## User experience
 Add a Kids Settings screen named "Access & Sharing Duration". It lists each separately controllable data capability with:
@@ -87,7 +87,7 @@ Expiry worker marks grants expired and stops app-level collection where possible
 - Backend routes: `GET /v1/kids/access-grants`, `POST /v1/kids/access-grants/{capability}`, `GET /v1/parent/access-grants`, and `POST /v1/parent/access-grants/{kidsDeviceId}/{capability}/approve`.
 - Telemetry ingestion rejects location, app-usage, or device-status fields unless the corresponding server-side grant is active, unexpired, and approved where required. History ingestion also checks LOCATION_HISTORY, APP_USAGE, or DEVICE_STATUS grant before storing the matching record.
 - Parent Child Profile includes a list of Kids access requests and an approval action for guardian-pending capabilities. Kids and Parent grant changes are written to the audit table.
-- Kids reconnect reports an existing binding even if its subscription Permit has expired/revoked. The binding remains distinct from data authorization; an expired/revoked Permit still blocks data access. Location History can run independently of live Location sharing and uses the same visible foreground service.
+- Kids reconnect reports an existing binding even if its subscription Permit has expired/revoked. The binding remains distinct from data authorization; an expired/revoked Permit still blocks data access. Location History can run independently of live Location sharing and uses the same visible foreground service. Pairing status can be manually refreshed without rotating OTP for an existing binding.
 - Backend GitHub Actions build completed successfully for commit `036fd2122785b29c816f26a041c3d67229b272d8`. Android workflow runs have failed without exposing a job result in the latest runs; no APK artifact is verified.
 
 ## Remaining release gates
