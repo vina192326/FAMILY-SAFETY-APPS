@@ -128,16 +128,17 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                     runCatching {
                                         val price = (amount.toDouble() * 100).toLong()
                                         val id = editingPlanId
-                                        if (id == null) api.createPlan(name.trim(), price, durationValue.toInt(), durationUnit)
-                                        else api.updatePlan(id, name.trim(), price, durationValue.toInt(), durationUnit, planActive)
+                                        val savedId = if (id == null)
+                                            api.createPlan(name.trim(), price, durationValue.toInt(), durationUnit, planActive).getString("id")
+                                        else api.updatePlan(id, name.trim(), price, durationValue.toInt(), durationUnit, planActive).getString("id")
                                         plans = api.plans()
                                         val saved = (0 until plans.length()).mapNotNull { plans.optJSONObject(it) }
-                                            .firstOrNull { it.optString("id") == id }
-                                        if (id != null && (saved == null || saved.optString("name") != name.trim() ||
+                                            .firstOrNull { it.optString("id") == savedId }
+                                        if (saved == null || saved.optString("name") != name.trim() ||
                                             saved.optLong("amountPaise") != price ||
                                             saved.optInt("durationValue") != durationValue.toInt() ||
                                             saved.optString("durationUnit") != durationUnit ||
-                                            saved.optBoolean("active") != planActive))
+                                            saved.optBoolean("active") != planActive)
                                             throw IllegalStateException("Plan save could not be verified from the server.")
                                         name = ""; amount = ""; durationValue = "1"; durationUnit = "HOURS"
                                         editingPlanId = null; planActive = true
@@ -208,11 +209,12 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 val persisted = api.paymentReceiving()
                                 val persistedDetails = persisted.optJSONObject("details") ?: org.json.JSONObject()
                                 val expectedQr = if (paymentMethod == "QR_CODE") qrDataUri else ""
+                                val detailsMatch = persistedDetails.length() == details.length() &&
+                                    details.keys().asSequence().all { key -> persistedDetails.optString(key) == details.optString(key) }
                                 if (persisted.optString("methodType") != paymentMethod ||
                                     persisted.optString("displayName") != paymentLabel.trim() ||
                                     persisted.optBoolean("active") != paymentActive ||
-                                    persistedDetails.toString() != details.toString() ||
-                                    persisted.optString("qrDataUri") != expectedQr)
+                                    !detailsMatch || persisted.optString("qrDataUri") != expectedQr)
                                     throw IllegalStateException("Payment settings save could not be verified from the server.")
                                 paymentMethod = persisted.optString("methodType", paymentMethod)
                                 paymentLabel = persisted.optString("displayName", paymentLabel)
@@ -285,7 +287,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 runCatching {
                                     api.saveSupportNumber(whatsapp)
                                     val persisted = api.supportNumber()
-                                    if (persisted != whatsapp) throw IllegalStateException("WhatsApp number save could not be verified from the server.")
+                                    if (persisted != whatsapp.filter(Char::isDigit)) throw IllegalStateException("WhatsApp number save could not be verified from the server.")
                                     whatsapp = persisted
                                     message = "WhatsApp support number saved and verified from server."
                                 }.onFailure { message = it.message ?: "Unable to save support number" }
