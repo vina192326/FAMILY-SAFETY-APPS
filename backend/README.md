@@ -28,6 +28,7 @@ The Compose stack binds port 8080 to loopback only; do not expose the raw API po
 - Plan catalogue available only after a valid pairing session.
 - Razorpay order creation on the server.
 - Payment verification: signature validation plus independent Razorpay payment lookup; requires exact order ID, amount, currency and captured status.
+- Razorpay `payment.captured` webhook: raw-body HMAC signature verification, unique event-ID ledger, amount/currency/order validation, and transactional idempotent Permit issuance; authenticated payment verification returns the existing Permit if the webhook won the race.
 - Permit issuance and device binding in a single PostgreSQL transaction after verified payment.
 - Kids reconnect keeps the device binding independently of Permit status; an expired/revoked Permit still blocks data sharing.
 - Kids location sharing uses a visible foreground service and a Stop notification action; reboot recovery requires the Kids-granted background location permission.
