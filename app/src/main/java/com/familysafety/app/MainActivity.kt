@@ -1,6 +1,7 @@
 package com.familysafety.app
 
 import android.os.Bundle
+import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
 import android.content.ContentValues
@@ -34,6 +35,10 @@ import java.time.Instant
 import java.time.Duration
 import org.json.JSONArray
 import org.json.JSONObject
+import com.razorpay.Checkout
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
+import androidx.lifecycle.lifecycleScope
 
 private val Navy = Color(0xFF1E3A8A)
 private val Blue = Color(0xFF2563EB)
@@ -43,11 +48,62 @@ private val Ink = Color(0xFF0F172A)
 private val Muted = Color(0xFF475569)
 private val Danger = Color(0xFFEF4444)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Checkout.preload(applicationContext)
         val api = ParentApi(this)
         setContent { FamilyParentApp(api) }
+    }
+
+    fun launchRazorpay(order: JSONObject) {
+        val localOrderId = order.optString("orderId")
+        if (localOrderId.isBlank()) {
+            Toast.makeText(this, "Payment order is invalid.", Toast.LENGTH_LONG).show()
+            return
+        }
+        getSharedPreferences("family_parent", MODE_PRIVATE).edit()
+            .putString("pending_payment_order_id", localOrderId).apply()
+        val options = JSONObject().apply {
+            put("name", "FAMILY SAFETY")
+            put("description", "Parent subscription")
+            put("currency", order.optString("currency", "INR"))
+            put("amount", order.optLong("amountPaise"))
+            put("order_id", order.optString("gatewayOrderId"))
+            put("key", order.optString("keyId"))
+            put("prefill", JSONObject())
+            put("theme", JSONObject().put("color", "#1E3A8A"))
+        }
+        try {
+            Checkout().open(this, options)
+        } catch (e: Exception) {
+            Toast.makeText(this, e.message ?: "Unable to open payment gateway", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onPaymentSuccess(razorpayPaymentID: String?, paymentData: PaymentData?) {
+        val localOrderId = getSharedPreferences("family_parent", MODE_PRIVATE)
+            .getString("pending_payment_order_id", "").orEmpty()
+        val paymentId = paymentData?.paymentId ?: razorpayPaymentID.orEmpty()
+        val signature = paymentData?.signature.orEmpty()
+        lifecycleScope.launch {
+            runCatching {
+                check(localOrderId.isNotBlank() && paymentId.isNotBlank() && signature.isNotBlank()) {
+                    "Payment callback is missing verification details."
+                }
+                ParentApi(this@MainActivity).verifyPayment(localOrderId, paymentId, signature)
+            }.onSuccess { result ->
+                getSharedPreferences("family_parent", MODE_PRIVATE).edit()
+                    .remove("pending_payment_order_id").putString("last_permit_code", result.optString("permitCode")).apply()
+                Toast.makeText(this@MainActivity, "Payment verified. Permit ${result.optString("permitCode")} is active.", Toast.LENGTH_LONG).show()
+            }.onFailure { error ->
+                Toast.makeText(this@MainActivity, "Payment received but verification is pending. Do not pay again. ${error.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
+        Toast.makeText(this, "Payment not completed: ${response ?: "Cancelled"}", Toast.LENGTH_LONG).show()
     }
 }
 
@@ -520,11 +576,16 @@ Use the linked-device data reported by the Kids app. Permissions are requested o
                 item { Button(enabled = selectedPlanId.isNotBlank() && !loading, onClick = { scope.launch { loading = true; runCatching { createdOrder = api.createPaymentOrder(selectedPlanId, pairingSessionId); message = "Order created. Payment capture and Permit activation are not yet integrated in this APK."; activePage = "Payment Order" }.onFailure { message = it.message ?: "Unable to create payment order" }; loading = false } }) { Text(if (loading) "Creating order…" else "Continue to payment") } }
             }
             "Payment Order" -> {
-                item { Text("Gateway order created; no payment is captured or Permit activated yet.", color = Muted) }
-                item { createdOrder?.let { order -> StatusCard("Payment pending", """Order ID: ${order.optString("orderId")}
-Gateway order: ${order.optString("gatewayOrderId")}
-Amount: ${order.optLong("amountPaise") / 100.0} ${order.optString("currency")}
-Key ID: ${order.optString("keyId")}""") } }
+                item { Text("Complete payment securely. The server verifies the captured payment before issuing the device-locked Permit.", color = Muted) }
+                item { createdOrder?.let { order ->
+                    StatusCard("Payment pending", """Amount: ${order.optLong("amountPaise") / 100.0} ${order.optString("currency")}
+Permit activates only after server verification.""")
+                    Button(onClick = {
+                        val activity = context as? MainActivity
+                        if (activity != null) activity.launchRazorpay(order)
+                        else message = "Open this screen in the Parent app to continue."
+                    }) { Text("Pay securely with Razorpay") }
+                } }
             }
             "Live Family Data" -> {
                 item { Button(onClick = { scope.launch { loading = true; runCatching { telemetry = api.liveTelemetry(selectedDevice); message = "Latest Kids device snapshot loaded." }.onFailure { message = it.message ?: "No live data available" }; loading = false } }, enabled = selectedDevice.isNotBlank() && !loading) { Text(if (loading) "Refreshing…" else "Refresh live data") } }
