@@ -36,7 +36,7 @@ jobs:
       - name: Install Android emulator, platform and build tools
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
@@ -45,10 +45,11 @@ jobs:
       - name: Run Kids Mode emulator smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 300
           disable-animations: true
           script: gradle :app:connectedDebugAndroidTest
       - name: Upload debug APK
