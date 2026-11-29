@@ -232,7 +232,11 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                     val kid = linkedKids.optJSONObject(kidIndex) ?: org.json.JSONObject()
                                     Text("Kids: ${kid.optString("kidsDeviceId")} • ${kid.optString("permitStatus")} • ${kid.optString("planName")} • ${kid.optString("expiresAt")}", style = MaterialTheme.typography.bodySmall)
                                 }
+                                var editedDisplayName by remember(parentId) { mutableStateOf(account.optString("displayName")) }
+                                var temporaryDisableHours by remember(parentId) { mutableStateOf("24") }
                                 Text("Account status: $selectedStatus", style = MaterialTheme.typography.labelLarge)
+                                OutlinedTextField(editedDisplayName, { editedDisplayName = it.take(100) },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("Edit account display name") }, singleLine = true)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     listOf("ACTIVE","SUSPENDED","BLOCKED").forEach { status ->
                                         TextButton(enabled = !busy && selectedStatus != status, onClick = {
@@ -240,7 +244,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                             else scope.launch {
                                                 busy = true
                                                 runCatching {
-                                                    api.updateParentAccess(parentId, status, JSONArray(selected.toList()))
+                                                    api.updateParentAccess(parentId, status, JSONArray(selected.toList()), displayName = editedDisplayName)
                                                     selectedStatus = status
                                                     parentAccounts = api.parentAccessAccounts()
                                                     auditRows = api.parentAccessAudit()
@@ -254,7 +258,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                         scope.launch {
                                             busy = true
                                             runCatching {
-                                                api.updateParentAccess(parentId, "ACTIVE", JSONArray(selected.toList()))
+                                                api.updateParentAccess(parentId, "ACTIVE", JSONArray(selected.toList()), displayName = editedDisplayName)
                                                 selectedStatus = "ACTIVE"
                                                 parentAccounts = api.parentAccessAccounts()
                                                 auditRows = api.parentAccessAudit()
@@ -263,6 +267,24 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                             busy = false
                                         }
                                     }) { Text("Restore / Unblock") }
+                                OutlinedTextField(temporaryDisableHours, { temporaryDisableHours = it.filter(Char::isDigit).take(4) },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("Temporary disable duration (hours)") }, singleLine = true)
+                                OutlinedButton(enabled = !busy && (temporaryDisableHours.toIntOrNull() ?: 0) in 1..8760,
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                api.updateParentAccess(parentId, "SUSPENDED", JSONArray(selected.toList()),
+                                                    displayName = editedDisplayName,
+                                                    temporaryDisableMinutes = temporaryDisableHours.toInt() * 60)
+                                                selectedStatus = "SUSPENDED"
+                                                parentAccounts = api.parentAccessAccounts()
+                                                auditRows = api.parentAccessAudit()
+                                                message = "Parent temporarily disabled for $temporaryDisableHours hours."
+                                            }.onFailure { message = it.message ?: "Temporary disable failed" }
+                                            busy = false
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Temporary Disable") }
                                 }
                                 Text("Individual feature access", style = MaterialTheme.typography.titleSmall)
                                 featureKeys.forEach { key ->
@@ -278,7 +300,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                     scope.launch {
                                         busy = true
                                         runCatching {
-                                            api.updateParentAccess(parentId, selectedStatus, JSONArray(selected.toList()))
+                                            api.updateParentAccess(parentId, selectedStatus, JSONArray(selected.toList()), displayName = editedDisplayName)
                                             parentAccounts = api.parentAccessAccounts()
                                             auditRows = api.parentAccessAudit()
                                             message = "Individual features saved for this Parent account."
@@ -399,7 +421,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                         val selectedAccount = (0 until parentAccounts.length()).mapNotNull { parentAccounts.optJSONObject(it) }
                                             .firstOrNull { it.optString("parentDeviceId") == target }
                                         val features = selectedAccount?.optJSONArray("enabledFeatures") ?: JSONArray()
-                                        api.updateParentAccess(target, "BLOCKED", features, confirmed = true)
+                                        api.updateParentAccess(target, "BLOCKED", features, confirmed = true, displayName = selectedAccount?.optString("displayName"))
                                         parentAccounts = api.parentAccessAccounts()
                                         auditRows = api.parentAccessAudit()
                                         message = "Parent account blocked."
