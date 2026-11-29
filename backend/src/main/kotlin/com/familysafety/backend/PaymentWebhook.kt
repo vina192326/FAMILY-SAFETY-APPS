@@ -179,7 +179,9 @@ fun Route.razorpayWebhookRoutes() {
                             p.setObject(8, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
                         }
                         c.prepareStatement(
-                            "INSERT INTO device_bindings(kids_device_id,parent_device_id,permit_id) VALUES(?,?,?)"
+                            """INSERT INTO device_bindings(kids_device_id,parent_device_id,permit_id) VALUES(?,?,?)
+                        ON CONFLICT(kids_device_id,parent_device_id) DO UPDATE
+                        SET permit_id=EXCLUDED.permit_id,bound_at=now(),revoked_at=NULL"""
                         ).use { p ->
                             p.setObject(1, order[2]); p.setObject(2, order[1]); p.setObject(3, permitId); p.executeUpdate()
                         }
@@ -195,7 +197,7 @@ fun Route.razorpayWebhookRoutes() {
                 when (code) {
                     "ORDER_NOT_FOUND" -> return@post call.familyFail(code, HttpStatusCode.NotFound)
                     "PAYMENT_MISMATCH", "ORDER_ALREADY_CAPTURED" -> return@post call.familyFail(code, HttpStatusCode.Conflict)
-                    "KIDS_DEVICE_ALREADY_BOUND", "ORDER_NOT_PAYABLE", "PLAN_UNAVAILABLE" ->
+                    "PARENT_ALREADY_LINKED_TO_KIDS", "ORDER_NOT_PAYABLE", "PLAN_UNAVAILABLE" ->
                         return@post call.familyFail(code, HttpStatusCode.Conflict)
                     else -> return@post call.familyFail("WEBHOOK_PROCESSING_FAILED", HttpStatusCode.InternalServerError)
                 }
