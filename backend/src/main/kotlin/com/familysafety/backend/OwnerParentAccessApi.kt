@@ -75,7 +75,7 @@ fun Route.ownerParentAccessRoutes() {
             val parentId = call.request.queryParameters["parentDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             val rows = familyDb.connection.use { db ->
                 val sql = if (parentId == null)
-                    """SELECT id,action,target_type,parent_device_id,kids_device_id,details::text,created_at
+                    """SELECT id,actor,action,target_type,parent_device_id,kids_device_id,details::text,created_at
                        FROM owner_access_audit ORDER BY created_at DESC LIMIT 500"""
                 else
                     """SELECT id,action,target_type,parent_device_id,kids_device_id,details::text,created_at
@@ -84,9 +84,9 @@ fun Route.ownerParentAccessRoutes() {
                     if (parentId != null) p.setObject(1, parentId)
                     p.executeQuery().use { r -> buildList {
                         while (r.next()) add(mapOf(
-                            "id" to r.getLong(1), "action" to r.getString(2), "targetType" to r.getString(3),
-                            "parentDeviceId" to r.getObject(4)?.toString(), "kidsDeviceId" to r.getObject(5)?.toString(),
-                            "details" to Json.parseToJsonElement(r.getString(6)), "createdAt" to r.getObject(7).toString()
+                            "id" to r.getLong(1), "actor" to r.getString(2), "action" to r.getString(3), "targetType" to r.getString(4),
+                            "parentDeviceId" to r.getObject(5)?.toString(), "kidsDeviceId" to r.getObject(6)?.toString(),
+                            "details" to Json.parseToJsonElement(r.getString(7)), "createdAt" to r.getObject(8).toString()
                         ))
                     } }
                 }
