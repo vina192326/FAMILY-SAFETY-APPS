@@ -346,10 +346,6 @@ fun Route.familyApiRoutes() {
                         "YEARS" -> now.atZone(ZoneOffset.UTC).plusYears(duration.first.toLong()).toInstant()
                         else -> throw IllegalStateException("INVALID_PLAN_DURATION")
                     }
-                    val alreadyBound = c.prepareStatement("SELECT 1 FROM device_bindings WHERE kids_device_id=? AND revoked_at IS NULL").use { p ->
-                        p.setObject(1, order[3]); p.executeQuery().use { it.next() }
-                    }
-                    if (alreadyBound) throw IllegalStateException("KIDS_DEVICE_ALREADY_BOUND")
                     c.prepareStatement("UPDATE payment_orders SET status='CAPTURED',gateway_payment_id=?,verified_at=now() WHERE id=?").use { p ->
                         p.setString(1, req.gatewayPaymentId); p.setObject(2, orderId); p.executeUpdate()
                     }
