@@ -30,9 +30,16 @@ class KidsModeSmokeTest {
                 "Kids Mode should render the safety check-in section",
                 device.hasObject(By.text("Safety Check-In"))
             )
+            device.swipe(
+                device.displayWidth / 2,
+                device.displayHeight * 3 / 4,
+                device.displayWidth / 2,
+                device.displayHeight / 4,
+                8
+            )
             assertTrue(
-                "Kids Mode should render the 20-step permission setup",
-                device.hasObject(By.text("20-step permission setup"))
+                "Kids Mode should render the 20-step permission setup after scrolling",
+                device.wait(Until.hasObject(By.text("20-step permission setup")), 5_000)
             )
         } finally {
             scenario.close()
