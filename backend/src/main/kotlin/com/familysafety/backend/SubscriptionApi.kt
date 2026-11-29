@@ -98,8 +98,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
                 ?: return@put call.familyFail("PLAN_INVALID")
             val unit = req.durationUnit.uppercase()
             if (req.name.isBlank() || req.name.length > 100 || req.amountPaise !in 1..100_000_000_00L ||
-                req.currency.uppercase() != "INR" || !validPlanDuration(req.durationValue, unit) ||
-                req.historyDays !in 0..365 || req.capabilities.size > 30 || req.capabilities.any { it.length !in 1..64 })
+                !validPlanDuration(req.durationValue, unit))
                 return@put call.familyFail("PLAN_INVALID")
             val changed = familyDb.connection.use { c ->
                 c.prepareStatement("""UPDATE subscription_plans SET name=?,amount_paise=?,
