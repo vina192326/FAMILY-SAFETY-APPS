@@ -28,6 +28,7 @@ import java.util.UUID
     val active: Boolean = true
 )
 @Serializable data class OwnerPlanUpdateRequest(val name: String, val amountPaise: Long, val durationValue: Int, val durationUnit: String, val active: Boolean = true)
+@Serializable data class OwnerFreeAccessRequest(val parentDeviceId: String, val kidsDeviceId: String, val durationValue: Int, val durationUnit: String)
 @Serializable data class ParentLifetimeRequest(val pairingSessionId: String)
 @Serializable data class PermitRenewalSummary(val previousPermitCode: String, val replacementPermitCode: String, val planName: String, val amountPaise: Long, val currency: String, val renewedAt: String)
 @Serializable data class OwnerPlanSummary(val id: String, val name: String, val amountPaise: Long, val currency: String, val durationValue: Int, val durationUnit: String, val historyDays: Int, val capabilities: List<String>, val isPublic: Boolean, val active: Boolean)
@@ -219,6 +220,106 @@ fun Route.subscriptionAndLifetimeRoutes() {
             }
             if (changed == 0) return@post call.familyFail("LIFETIME_REQUEST_NOT_PENDING", HttpStatusCode.Conflict)
             call.respond(mapOf("status" to "REJECTED"))
+        }
+
+        get("/private/free-access-grants") {
+            if (!ownerSessionValid(call)) return@get call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val rows = familyDb.connection.use { c ->
+                c.prepareStatement("""SELECT p.id,p.parent_device_id,p.kids_device_id,s.duration_value,s.duration_unit,
+                    p.starts_at,p.expires_at,p.revoked_at FROM permits p JOIN subscription_plans s ON s.id=p.plan_id
+                    WHERE p.issued_by_owner=true AND p.is_lifetime=false ORDER BY p.created_at DESC LIMIT 200""").use { p ->
+                    p.executeQuery().use { r -> buildList {
+                        while (r.next()) {
+                            val expiry = r.getObject(7, java.time.OffsetDateTime::class.java)
+                            val revoked = r.getObject(8) != null
+                            add(mapOf("permitId" to r.getObject(1).toString(),"parentDeviceId" to r.getObject(2).toString(),
+                                "kidsDeviceId" to r.getObject(3).toString(),"durationValue" to r.getInt(4),
+                                "durationUnit" to r.getString(5),"startsAt" to r.getObject(6).toString(),
+                                "expiresAt" to expiry?.toString(),"revoked" to revoked,
+                                "active" to (!revoked && expiry != null && expiry.isAfter(OffsetDateTime.now(ZoneOffset.UTC))))
+                        }
+                    } }
+                }
+            }
+            call.respond(rows)
+        }
+
+        post("/private/free-access-grants") {
+            if (!ownerSessionValid(call)) return@post call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val req = runCatching { call.receive<OwnerFreeAccessRequest>() }.getOrNull()
+                ?: return@post call.familyFail("FREE_ACCESS_REQUEST_INVALID")
+            val parentId = runCatching { UUID.fromString(req.parentDeviceId) }.getOrNull()
+                ?: return@post call.familyFail("PARENT_DEVICE_ID_INVALID")
+            val kidsId = runCatching { UUID.fromString(req.kidsDeviceId) }.getOrNull()
+                ?: return@post call.familyFail("KIDS_DEVICE_ID_INVALID")
+            val unit = req.durationUnit.uppercase()
+            if (!validPlanDuration(req.durationValue, unit)) return@post call.familyFail("DURATION_INVALID")
+            val now = OffsetDateTime.now(ZoneOffset.UTC)
+            val expiry = when (unit) {
+                "MINUTES" -> now.plusMinutes(req.durationValue.toLong())
+                "HOURS" -> now.plusHours(req.durationValue.toLong())
+                "DAYS" -> now.plusDays(req.durationValue.toLong())
+                "MONTHS" -> now.plusMonths(req.durationValue.toLong())
+                "YEARS" -> now.plusYears(req.durationValue.toLong())
+                else -> return@post call.familyFail("DURATION_INVALID")
+            }
+            val result = familyDb.connection.use { c ->
+                c.autoCommit = false
+                try {
+                    val fingerprint = c.prepareStatement("""SELECT
+                        (SELECT install_fingerprint FROM app_devices WHERE id=? AND role='KIDS'),
+                        (SELECT 1 FROM app_devices WHERE id=? AND role='PARENT')""").use { p ->
+                        p.setObject(1,kidsId); p.setObject(2,parentId)
+                        p.executeQuery().use { r -> if (r.next() && r.getString(1) != null && r.getObject(2) != null) r.getString(1) else null }
+                    } ?: run { c.rollback(); return@use null }
+                    val planId = c.prepareStatement("""INSERT INTO subscription_plans
+                        (name,amount_paise,currency,duration_value,duration_unit,history_days,capabilities,is_public,is_lifetime_plan,active)
+                        VALUES('OWNER FREE ACCESS',1,'INR',?,?,7,'[]'::jsonb,false,false,true) RETURNING id""").use { p ->
+                        p.setInt(1,req.durationValue); p.setString(2,unit)
+                        p.executeQuery().use { r -> r.next(); r.getObject(1,UUID::class.java) }
+                    }
+                    val permitId = UUID.randomUUID()
+                    val code = "FS-FR-" + UUID.randomUUID().toString().replace("-","").take(20).uppercase()
+                    c.prepareStatement("""INSERT INTO permits
+                        (id,public_code,kids_device_id,parent_device_id,plan_id,payment_order_id,starts_at,expires_at,
+                         is_lifetime,issued_by_owner,device_fingerprint_snapshot)
+                        VALUES(?,?,?,?,?,NULL,?,?,false,true,?)""").use { p ->
+                        p.setObject(1,permitId); p.setString(2,code); p.setObject(3,kidsId); p.setObject(4,parentId)
+                        p.setObject(5,planId); p.setObject(6,now); p.setObject(7,expiry); p.setString(8,fingerprint); p.executeUpdate()
+                    }
+                    c.prepareStatement("""INSERT INTO device_bindings(kids_device_id,parent_device_id,permit_id)
+                        VALUES(?,?,?) ON CONFLICT(kids_device_id,parent_device_id) DO UPDATE
+                        SET permit_id=EXCLUDED.permit_id,bound_at=now(),revoked_at=NULL""").use { p ->
+                        p.setObject(1,kidsId); p.setObject(2,parentId); p.setObject(3,permitId); p.executeUpdate()
+                    }
+                    c.commit()
+                    mapOf("status" to "APPROVED","permitId" to permitId.toString(),
+                        "parentDeviceId" to parentId.toString(),"kidsDeviceId" to kidsId.toString(),
+                        "startsAt" to now.toString(),"expiresAt" to expiry.toString())
+                } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
+            } ?: return@post call.familyFail("DEVICE_PAIR_NOT_FOUND", HttpStatusCode.NotFound)
+            call.respond(HttpStatusCode.Created, result)
+        }
+
+        post("/private/free-access-grants/{permitId}/revoke") {
+            if (!ownerSessionValid(call)) return@post call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val permitId = call.parameters["permitId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                ?: return@post call.familyFail("PERMIT_ID_INVALID")
+            val changed = familyDb.connection.use { c ->
+                c.autoCommit = false
+                try {
+                    val count = c.prepareStatement("""UPDATE permits SET revoked_at=now()
+                        WHERE id=? AND issued_by_owner=true AND is_lifetime=false AND revoked_at IS NULL""").use { p ->
+                        p.setObject(1,permitId); p.executeUpdate()
+                    }
+                    if (count > 0) c.prepareStatement("UPDATE device_bindings SET revoked_at=now() WHERE permit_id=? AND revoked_at IS NULL").use { p ->
+                        p.setObject(1,permitId); p.executeUpdate()
+                    }
+                    c.commit(); count
+                } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
+            }
+            if (changed == 0) return@post call.familyFail("FREE_ACCESS_NOT_ACTIVE", HttpStatusCode.Conflict)
+            call.respond(mapOf("status" to "REVOKED","permitId" to permitId.toString()))
         }
 
         get("/parent/permit-renewals") {
