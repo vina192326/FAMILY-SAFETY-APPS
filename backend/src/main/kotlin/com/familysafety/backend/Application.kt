@@ -35,6 +35,7 @@ fun Application.module() {
         familyApiRoutes()
         historyApiRoutes()
         liveTelemetryRoutes()
+        kidsAccessRoutes()
         ownerAuthenticationRoutes()
         get("/health") {
             call.respond(mapOf("status" to "ok"))
