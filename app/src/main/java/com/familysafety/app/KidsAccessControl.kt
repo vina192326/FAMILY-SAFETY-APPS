@@ -22,7 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.time.Instant
-import java.time.temporal.ChronoUnit
+import java.time.ZoneOffset
 
 internal data class AccessDuration(val code: String, val label: String, val seconds: Long?)
 
@@ -70,12 +70,12 @@ internal object KidsAccessGrantStore {
         val now = System.currentTimeMillis()
         val expiry = when (selected.code) {
             "LIFETIME" -> 0L
-            "1M" -> Instant.ofEpochMilli(now).plus(1, ChronoUnit.MONTHS).toEpochMilli()
-            "2M" -> Instant.ofEpochMilli(now).plus(2, ChronoUnit.MONTHS).toEpochMilli()
-            "3M" -> Instant.ofEpochMilli(now).plus(3, ChronoUnit.MONTHS).toEpochMilli()
-            "6M" -> Instant.ofEpochMilli(now).plus(6, ChronoUnit.MONTHS).toEpochMilli()
-            "1Y" -> Instant.ofEpochMilli(now).plus(1, ChronoUnit.YEARS).toEpochMilli()
-            "2Y" -> Instant.ofEpochMilli(now).plus(2, ChronoUnit.YEARS).toEpochMilli()
+            "1M" -> java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneOffset.UTC).plusMonths(1).toInstant().toEpochMilli()
+            "2M" -> java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneOffset.UTC).plusMonths(2).toInstant().toEpochMilli()
+            "3M" -> java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneOffset.UTC).plusMonths(3).toInstant().toEpochMilli()
+            "6M" -> java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneOffset.UTC).plusMonths(6).toInstant().toEpochMilli()
+            "1Y" -> java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneOffset.UTC).plusYears(1).toInstant().toEpochMilli()
+            "2Y" -> java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneOffset.UTC).plusYears(2).toInstant().toEpochMilli()
             else -> selected.seconds?.let { now + it * 1000L } ?: 0L
         }
         p.edit().putString("${capability}_duration", selected.code)
