@@ -141,15 +141,11 @@ fun Route.razorpayWebhookRoutes() {
                             p.executeQuery().use { r -> if (r.next()) r.getInt(1) to r.getString(2) else null }
                         } ?: throw IllegalStateException("PLAN_UNAVAILABLE")
 
-                        val alreadyBound = c.prepareStatement(
-                            """SELECT 1 FROM device_bindings
-                               WHERE kids_device_id=? AND parent_device_id=? AND revoked_at IS NULL"""
-                        ).use { p ->
+                        val previousPermitId = c.prepareStatement("""SELECT permit_id FROM device_bindings
+                            WHERE kids_device_id=? AND parent_device_id=? AND revoked_at IS NULL FOR UPDATE""").use { p ->
                             p.setObject(1, order[2]); p.setObject(2, order[1])
-                            p.executeQuery().use { it.next() }
+                            p.executeQuery().use { r -> if (r.next()) r.getObject(1, UUID::class.java) else null }
                         }
-                        if (alreadyBound) throw IllegalStateException("PARENT_ALREADY_LINKED_TO_KIDS")
-
                         val now = Instant.now()
                         val expiry = when (duration.second) {
                             "MINUTES" -> now.plusSeconds(duration.first * 60L)
@@ -177,6 +173,12 @@ fun Route.razorpayWebhookRoutes() {
                             p.setObject(4, order[1]); p.setObject(5, order[3]); p.setObject(6, order[0])
                             p.setObject(7, OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
                             p.setObject(8, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
+                        }
+                        if (previousPermitId != null) {
+                            c.prepareStatement("""INSERT INTO permit_renewal_history(previous_permit_id,replacement_permit_id,payment_order_id)
+                                VALUES(?,?,?)""").use { p ->
+                                p.setObject(1, previousPermitId); p.setObject(2, permitId); p.setObject(3, order[0]); p.executeUpdate()
+                            }
                         }
                         c.prepareStatement(
                             """INSERT INTO device_bindings(kids_device_id,parent_device_id,permit_id) VALUES(?,?,?)
