@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - "backend/**"
+      - "compose.yaml"
+      - ".dockerignore"
+      - ".env.example"
       - ".github/workflows/backend.yml"
   pull_request:
     paths:
