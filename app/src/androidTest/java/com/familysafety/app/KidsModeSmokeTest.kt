@@ -30,8 +30,15 @@ class KidsModeSmokeTest {
                 "Kids Mode should open from the Parent dashboard",
                 device.wait(Until.hasObject(By.text("Your device. Your permissions.")), 10_000)
             )
+            device.swipe(
+                device.displayWidth / 2,
+                device.displayHeight * 3 / 4,
+                device.displayWidth / 2,
+                device.displayHeight / 4,
+                8
+            )
             assertTrue(
-                "Kids Mode should render the safety check-in section",
+                "Kids Mode should render the safety check-in section after scrolling",
                 device.wait(Until.hasObject(By.text("Safety Check-In")), 5_000)
             )
             device.swipe(
