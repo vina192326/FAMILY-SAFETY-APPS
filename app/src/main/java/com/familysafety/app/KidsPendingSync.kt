@@ -166,6 +166,8 @@ internal class KidsPendingSyncWorker(context: Context, params: WorkerParameters)
             context.stopService(Intent(context, KidsLocationShareService::class.java))
         }
         api.flushPendingSync()
+        // A queued Start/Stop may have changed server authority; refresh it before any new collection.
+        runCatching { KidsAccessGrantStore.applyServerSnapshot(context, api.accessGrants()) }
         val snapshot = permissionSnapshot(context)
         runCatching { api.uploadPermissions(snapshot) }
         val telemetry = collectKidsTelemetry(context, backgroundWorker = true)
