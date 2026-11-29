@@ -274,10 +274,11 @@ internal class KidsApi(private val context: Context) {
         if (location != null && location.has("latitude") && location.has("longitude")) {
             body.put("latitude", location.getDouble("latitude")).put("longitude", location.getDouble("longitude"))
         }
+        val requiredCapabilities = if (location != null) listOf("LOCATION") else emptyList()
         return try { JSONObject(request("/v1/kids/safety-events", "POST", body)) }
         catch (e: Exception) {
             if (!queueOnNetworkFailure(e)) throw e
-            KidsPendingSyncStore.enqueue(context, "/v1/kids/safety-events", body, emptyList())
+            KidsPendingSyncStore.enqueue(context, "/v1/kids/safety-events", body, requiredCapabilities)
             JSONObject().put("status", "QUEUED").put("eventType", eventType)
         }
     }
