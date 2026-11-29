@@ -40,7 +40,6 @@ CREATE TABLE IF NOT EXISTS lifetime_access_requests (
     reviewed_at TIMESTAMPTZ,
     reviewed_by VARCHAR(80),
     permit_id UUID UNIQUE REFERENCES permits(id),
-    UNIQUE(parent_device_id, kids_device_id, status)
 );
 
 CREATE TABLE IF NOT EXISTS permit_renewal_history (
@@ -50,6 +49,9 @@ CREATE TABLE IF NOT EXISTS permit_renewal_history (
     payment_order_id UUID NOT NULL UNIQUE REFERENCES payment_orders(id),
     renewed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lifetime_request_one_pending
+    ON lifetime_access_requests(parent_device_id,kids_device_id) WHERE status='PENDING';
 
 CREATE INDEX IF NOT EXISTS idx_lifetime_requests_pending
     ON lifetime_access_requests(requested_at) WHERE status='PENDING';
