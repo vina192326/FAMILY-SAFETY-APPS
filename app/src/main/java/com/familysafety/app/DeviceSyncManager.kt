@@ -10,6 +10,8 @@ import java.time.Instant
 internal class DeviceSyncManager(private val context: Context) {
     suspend fun syncOnce(): SyncResult = withContext(Dispatchers.IO) {
         val api = KidsApi(context)
+        // Refresh the existing authenticated device binding before attempting uploads.
+        api.reconnect()
         var flushFailed = false
         runCatching { api.flushPendingSync() }.onFailure { flushFailed = true }
         val permissions = api.uploadPermissions(permissionSnapshot(context))
