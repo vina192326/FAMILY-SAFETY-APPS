@@ -129,7 +129,9 @@ fun Route.historyApiRoutes() {
                             }
                         }
                         val eligibleParents = parents.filter { (parentId, _) ->
-                            parentFeatureAllowed(parentId, requiredCapability) &&
+                            parentFeatureAllowed(parentId, "BACKGROUND_SYNC") &&
+                                parentKidsDeviceAllowed(parentId, kidsId, "BACKGROUND_SYNC") &&
+                                parentFeatureAllowed(parentId, requiredCapability) &&
                                 parentKidsDeviceAllowed(parentId, kidsId, requiredCapability)
                         }
                         if (eligibleParents.isEmpty()) {
