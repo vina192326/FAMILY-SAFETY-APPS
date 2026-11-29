@@ -23,6 +23,16 @@ The repository does not yet include an automatic migration runner. Apply migrati
 
 Set variables from `.env.example` in a secret manager and run `gradle run`. `DATABASE_PASSWORD` must be set; startup rejects the placeholder value. Generate a dedicated 32-byte AES key for history payload encryption (for example `openssl rand -base64 32`) and set it as `HISTORY_ENCRYPTION_KEY_BASE64`. Keep it in a KMS/secret manager, never in source control or the APK.
 
+## Container deployment
+
+1. Copy the root `.env.example` to `.env`.
+2. Set a unique long `DATABASE_PASSWORD`, a random `TOKEN_PEPPER`, and generate `HISTORY_ENCRYPTION_KEY_BASE64` with `openssl rand -base64 32`.
+3. Set a real public HTTPS domain in `PUBLIC_BASE_URL`; configure a TLS reverse proxy (for example Caddy or nginx) in front of the API.
+4. Start the database and API with `docker compose up --build -d`.
+5. Check `http://127.0.0.1:8080/health` on the server and verify Flyway versions in `flyway_schema_history`.
+6. Build the Android release only after the HTTPS API is reachable: `gradle :app:assembleRelease -PFAMILY_API_BASE_URL=https://your-real-api-domain`.
+
+The Compose stack binds port 8080 to loopback only; do not expose the raw API port publicly. Terminate TLS at a reverse proxy, enable backups and monitoring, and keep `.env` out of source control. Do not enable paid plans until real Razorpay live credentials, webhook verification and payment end-to-end tests are configured. The Compose file is a deployment starting point, not proof that a cloud host or domain has been provisioned.
 ## Implemented API
 
 - Device bootstrap for Parent and Kids; Kids bootstrap creates a 10-minute pairing OTP.
