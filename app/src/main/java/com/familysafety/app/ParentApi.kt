@@ -86,6 +86,7 @@ class ParentApi(private val context: Context) {
     }
 
     suspend fun devices(): JSONArray = JSONArray(request("/v1/parent/devices"))
+    suspend fun supportContact(): JSONObject = JSONObject(request("/v1/support/contact", authenticated = false))
 
     /** All Kids devices linked to this Parent installation, including online state. */
     suspend fun linkedDevices(): JSONArray = JSONArray(request("/v1/parent/device-links"))
