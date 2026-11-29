@@ -369,7 +369,7 @@ fun Route.familyApiRoutes() {
         get("/parent/devices") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             val devices = familyDb.connection.use { c ->
-                c.prepareStatement("SELECT b.kids_device_id,p.public_code,s.name,p.expires_at,CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL OR p.expires_at<=now() THEN 'INACTIVE' ELSE 'ACTIVE' END FROM device_bindings b JOIN permits p ON p.id=b.permit_id JOIN subscription_plans s ON s.id=p.plan_id WHERE b.parent_device_id=? ORDER BY b.created_at DESC").use { p ->
+                c.prepareStatement("SELECT b.kids_device_id,p.public_code,s.name,p.expires_at,CASE WHEN b.revoked_at IS NOT NULL OR p.revoked_at IS NOT NULL OR p.expires_at<=now() THEN 'INACTIVE' ELSE 'ACTIVE' END FROM device_bindings b JOIN permits p ON p.id=b.permit_id JOIN subscription_plans s ON s.id=p.plan_id WHERE b.parent_device_id=? ORDER BY b.bound_at DESC").use { p ->
                     p.setObject(1, parentId)
                     p.executeQuery().use { r ->
                         buildList {
