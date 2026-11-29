@@ -236,7 +236,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
                                 "kidsDeviceId" to r.getObject(3).toString(),"durationValue" to r.getInt(4),
                                 "durationUnit" to r.getString(5),"startsAt" to r.getObject(6).toString(),
                                 "expiresAt" to expiry?.toString(),"revoked" to revoked,
-                                "active" to (!revoked && expiry != null && expiry.isAfter(OffsetDateTime.now(ZoneOffset.UTC))))
+                                "active" to (!revoked && expiry != null && expiry.isAfter(OffsetDateTime.now(ZoneOffset.UTC)))))
                         }
                     } }
                 }
