@@ -72,6 +72,8 @@ fun Route.kidsSafetyEventRoutes() {
                     }
                 }
                 if (!locationAllowed) return@post call.familyFail("LOCATION_SHARING_STOPPED_OR_EXPIRED", HttpStatusCode.Forbidden)
+                if (!kidsPermissionIsFreshAndGranted(kidsId, "LOCATION_FOREGROUND"))
+                    return@post call.familyFail("ANDROID_LOCATION_PERMISSION_NOT_CONFIRMED", HttpStatusCode.Forbidden)
             }
 
             val recentEvents = familyDb.connection.use { c ->
