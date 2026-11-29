@@ -199,7 +199,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         val account = parentAccounts.optJSONObject(index) ?: org.json.JSONObject()
                         val parentId = account.optString("parentDeviceId")
                         val currentFeatures = account.optJSONArray("enabledFeatures") ?: JSONArray()
-                        val featureKeys = listOf("PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC")
+                        val featureKeys = listOf("PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC","DEVICE_REPORTS","DEVICE_ACTIVITY_HISTORY")
                         val featureLabels = mapOf(
                             "PAIRING" to "Parent / Kids Pairing",
                             "PLANS_PAYMENTS" to "Plans & Payments",
