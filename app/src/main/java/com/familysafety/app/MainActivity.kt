@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.content.ContentValues
 import android.graphics.Paint
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.graphics.pdf.PdfDocument
 import android.os.Build
 import android.os.Environment
@@ -13,6 +15,7 @@ import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -506,6 +510,8 @@ private fun DetailPage(page: String, onBack: () -> Unit, api: ParentApi, selecte
     var planList by remember { mutableStateOf(JSONArray()) }
     var selectedPlanId by remember { mutableStateOf("") }
     var createdOrder by remember { mutableStateOf<JSONObject?>(null) }
+    var paymentReceiving by remember { mutableStateOf(JSONObject().put("active", false)) }
+    var transactionId by remember { mutableStateOf("") }
     var records by remember { mutableStateOf(JSONArray()) }
     var permissionRows by remember { mutableStateOf(JSONArray()) }
     var accessGrantRows by remember { mutableStateOf(JSONArray()) }
@@ -622,7 +628,16 @@ Renewal: ${permit.optString("renewalLabel")}""")
                         }
                     }
                 }
-                item { Button(enabled = selectedPlanId.isNotBlank() && !loading, onClick = { scope.launch { loading = true; runCatching { createdOrder = api.createPaymentOrder(selectedPlanId, pairingSessionId); message = "Payment order created."; activePage = "Payment Order" }.onFailure { message = it.message ?: "Unable to create payment order" }; loading = false } }) { Text(if (loading) "Creating order…" else "Continue to payment") } }
+                item { Button(enabled = selectedPlanId.isNotBlank() && !loading, onClick = { scope.launch { loading = true; runCatching {
+                    paymentReceiving = api.paymentReceiving(pairingSessionId)
+                    if (paymentReceiving.optBoolean("active")) {
+                        transactionId = ""; activePage = "Manual Payment"; message = "Owner payment details loaded."
+                    } else {
+                        createdOrder = api.createPaymentOrder(selectedPlanId, pairingSessionId)
+                        message = "No manual payment method is active. Gateway checkout is available if configured."
+                        activePage = "Payment Order"
+                    }
+                }.onFailure { message = it.message ?: "Unable to load payment options" }; loading = false } }) { Text(if (loading) "Loading payment options…" else "Continue to payment") } }
                 item {
                     OutlinedButton(enabled = !loading, onClick = {
                         scope.launch {
@@ -639,6 +654,40 @@ Renewal: ${permit.optString("renewalLabel")}""")
                         }
                     }) { Text("Ask Owner about Lifetime Access on WhatsApp") }
                 }
+            }
+            "Manual Payment" -> {
+                val method = paymentReceiving.optString("methodType")
+                val details = paymentReceiving.optJSONObject("details") ?: JSONObject()
+                val qrData = paymentReceiving.optString("qrDataUri")
+                val qrBitmap = remember(qrData) {
+                    runCatching {
+                        val bytes = Base64.decode(qrData.substringAfter(",", ""), Base64.DEFAULT)
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    }.getOrNull()
+                }
+                item { StatusCard("Owner payment details • \${paymentReceiving.optString("displayName")}",
+                    "Method: $method\nOnly the currently active Owner payment method is shown here. Verify the recipient details before transferring.") }
+                if (method == "QR_CODE" && qrBitmap != null) item {
+                    Image(bitmap = qrBitmap, contentDescription = "Owner payment QR code",
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp))
+                }
+                items(details.keys().asSequence().toList()) { key ->
+                    Text("$key: \${details.optString(key)}", color = Ink, fontSize = 13.sp)
+                }
+                item { OutlinedTextField(transactionId, { transactionId = it.take(160) },
+                    Modifier.fillMaxWidth(), label = { Text("UPI / Bank Transaction ID or UTR") }, singleLine = true) }
+                item { Text("After paying, submit the transaction reference. Owner will verify it and approve this Kids device Permit.", color = Muted, fontSize = 12.sp) }
+                item { Button(enabled = transactionId.trim().length >= 4 && !loading, onClick = {
+                    scope.launch {
+                        loading = true
+                        runCatching {
+                            val result = api.submitManualPayment(selectedPlanId, pairingSessionId, transactionId.trim())
+                            message = "Payment reference submitted. Status: \${result.optString("status")}. Permit remains pending until Owner approval."
+                            activePage = "Child Profile"
+                        }.onFailure { message = it.message ?: "Transaction submission failed" }
+                        loading = false
+                    }
+                }) { Text(if (loading) "Submitting…" else "Submit transaction for Owner verification") } }
             }
             "Payment Order" -> {
                 item { Text("Complete payment securely. The server verifies the captured payment before issuing the device-locked Permit.", color = Muted) }
