@@ -1,43 +1,47 @@
 package com.familysafety.app
 
+import android.app.Activity
+import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.UiDevice
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
-@RunWith(AndroidJUnit4::class)
 class KidsModeSmokeTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun parentCanOpenKidsModeAndConsentScreenRendersOffline() {
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        try {
-            // Use Compose semantics for the Parent dashboard control. UiAutomator
-            // text lookup can miss Compose nodes on some Android emulator images.
-            composeRule.onNodeWithText("Kids Mode").assertIsDisplayed().performClick()
+    fun parentCanOpenKidsModeFromDashboard() {
+        val openedKidsMode = CountDownLatch(1)
+        val callbacks = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, state: android.os.Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) {
+                if (activity is KidsModeActivity) openedKidsMode.countDown()
+            }
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
 
-            // Confirm the actual foreground Activity rather than relying on
-            // UiAutomator's text bridge for Compose semantics across Activities.
-            device.waitForIdle()
-            val activityDump = device.executeShellCommand("dumpsys activity activities")
+        val application = composeRule.activity.application
+        application.registerActivityLifecycleCallbacks(callbacks)
+        try {
+            composeRule.onNodeWithText("Kids Mode").assertIsDisplayed().performClick()
             assertTrue(
-                "Kids Mode should open from the Parent dashboard",
-                activityDump.contains("com.familysafety.app.KidsModeActivity")
+                "Tapping Kids Mode from Parent dashboard should launch KidsModeActivity",
+                openedKidsMode.await(10, TimeUnit.SECONDS)
             )
         } finally {
+            application.unregisterActivityLifecycleCallbacks(callbacks)
             composeRule.activity.finish()
         }
-    }
-
-    private fun assertTrue(message: String, condition: Boolean) {
-        org.junit.Assert.assertTrue(message, condition)
     }
 }
