@@ -10,6 +10,7 @@ Requires JDK 17+, PostgreSQL 14+, and the schema migrations under `db/migration`
 - Every failed credential combination returns exactly `Invalid User ID or Password.` with HTTP 401. The API does not distinguish which field failed.
 - Successful authentication returns a 20-minute bearer session. Only its SHA-256 hash is stored in PostgreSQL.
 - `POST /v1/private/password` requires the Owner bearer session plus current and new passwords. It stores a BCrypt hash (cost 12), retires all previously active password hashes, and revokes all sessions so the Owner must sign in again.
+- The private Owner Dashboard also manages up to 10 independently valid passwords: `GET /v1/private/passwords` returns IDs/counts only; `POST /v1/private/passwords` adds one; `POST /v1/private/passwords/{id}/replace` replaces one; and `POST /v1/private/passwords/{id}/remove` retires one. Add/replace/remove require an existing password for confirmation. Passwords must be 12–128 characters, at least one active password must remain, and hashes/plaintext are never returned.
 - Login attempts are rate-limited per remote IP (8 attempts per 15 minutes) and audited in PostgreSQL.
 
 ### Provisioning the initial Owner password set
