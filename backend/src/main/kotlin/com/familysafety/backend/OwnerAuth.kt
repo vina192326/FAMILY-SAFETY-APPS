@@ -260,6 +260,55 @@ fun Route.ownerAuthenticationRoutes() {
             }
         }
 
+        post("/passwords/{id}/replace") {
+            if (!ownerSessionValid(call)) {
+                call.respond(HttpStatusCode.Unauthorized, OwnerError("Owner session required."))
+                return@post
+            }
+            val id = call.parameters["id"]?.toLongOrNull()
+            val request = runCatching { call.receive<OwnerPasswordAddRequest>() }.getOrNull()
+            if (id == null || request == null || request.newPassword.length !in 12..128) {
+                call.respond(HttpStatusCode.BadRequest, OwnerError("Select a password and enter a 12–128 character replacement."))
+                return@post
+            }
+            val newHash = BCrypt.hashpw(request.newPassword, BCrypt.gensalt(12))
+            val result = ownerDb.connection.use { connection ->
+                connection.autoCommit = false
+                try {
+                    connection.createStatement().use { it.execute("LOCK TABLE owner_passwords IN EXCLUSIVE MODE") }
+                    val hashes = connection.prepareStatement("SELECT id,password_hash FROM owner_passwords WHERE active=true")
+                        .use { statement -> statement.executeQuery().use { rows -> buildList { while (rows.next()) add(rows.getLong(1) to rows.getString(2)) } } }
+                    val currentValid = hashes.any { (_, hash) -> runCatching { BCrypt.checkpw(request.currentPassword, hash) }.getOrDefault(false) }
+                    val selected = hashes.firstOrNull { it.first == id }
+                    val duplicate = hashes.any { (otherId, hash) -> otherId != id && runCatching { BCrypt.checkpw(request.newPassword, hash) }.getOrDefault(false) }
+                    val outcome = when {
+                        !currentValid -> "CURRENT_PASSWORD_INVALID"
+                        selected == null -> "NOT_FOUND"
+                        duplicate -> "PASSWORD_ALREADY_EXISTS"
+                        else -> {
+                            connection.prepareStatement("UPDATE owner_passwords SET active=false,retired_at=now() WHERE id=? AND active=true").use {
+                                it.setLong(1, id); it.executeUpdate()
+                            }
+                            connection.prepareStatement("INSERT INTO owner_passwords(password_hash,active) VALUES (?,true)").use {
+                                it.setString(1, newHash); it.executeUpdate()
+                            }
+                            "REPLACED"
+                        }
+                    }
+                    connection.commit()
+                    outcome
+                } catch (failure: Exception) {
+                    connection.rollback(); throw failure
+                } finally { connection.autoCommit = true }
+            }
+            when (result) {
+                "REPLACED" -> call.respond(mapOf("status" to result))
+                "NOT_FOUND" -> call.respond(HttpStatusCode.NotFound, OwnerError("Password not found."))
+                "PASSWORD_ALREADY_EXISTS" -> call.respond(HttpStatusCode.Conflict, OwnerError("That password is already active."))
+                else -> call.respond(HttpStatusCode.Unauthorized, OwnerError("Current password is incorrect."))
+            }
+        }
+
         post("/passwords/{id}/remove") {
             if (!ownerSessionValid(call)) {
                 call.respond(HttpStatusCode.Unauthorized, OwnerError("Owner session required."))
