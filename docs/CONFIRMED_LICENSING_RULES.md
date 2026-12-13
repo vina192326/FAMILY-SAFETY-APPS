@@ -6,16 +6,17 @@ This document is the authoritative clarification of the product owner's licensin
 
 - Parent Mode opens directly to the Parent Dashboard. There is no user login, username, email, password, account-registration form or general Parent account subscription.
 - The Parent installation is free to use. A Permit plan is required only when the Parent attempts to link a particular Kids device.
-- After a valid Kids OTP is entered, the Parent selects a plan for that exact Parent–Kids relationship and completes payment/verification before the link is activated.
-- Every distinct Parent installation + Kids installation relationship requires its own Permit and purchase. One Parent linking another Kids device is a separate purchase. Another Parent linking the same Kids device is also a separate purchase.
-- Permit duration and expiry apply to that relationship only. Expiry/revocation blocks the paid remote features for that relationship; it does not delete the Kids installation or force the Kids app to buy anything.
+- Paid Parent checkout uses the normal Kids pairing flow, selects a public plan and completes server-side payment verification; Owner approval/OTP verification is not part of paid checkout.
+- Owner OTP verification is exclusively for Owner-issued free Permits. Owner selects one Parent device, enters a fresh one-time Kids OTP, selects an active plan, and the server issues a free Permit for that exact Parent–Kids pair. The plan duration sets the Permit expiry.
+- Every distinct Parent installation + Kids installation relationship requires its own Permit. Paid links require a separate verified purchase; Owner may exceptionally issue a free Permit only through the OTP-verified Owner flow. Each additional Parent–Kids pair is a separate relationship.
+- Permit duration and expiry apply to that relationship only. Expiry/revocation stops remote access and data collection for that relationship; it does not delete the Kids installation or affect other Parent links. Renewal requires a fresh valid Permit.
 - Renewal applies to the same Parent–Kids relationship and must not create a new Parent account.
 
 ## Kids Mode
 
 - Kids Mode is completely free.
 - Kids Mode has no login, subscription, Permit, purchase or payment flow.
-- Kids generates/displays its short-lived pairing OTP and participates in explicit pairing/consent.
+- Kids generates/displays its short-lived, one-use pairing OTP. Owner consumes it only when issuing a free Permit; Kids itself never pays or owns a Permit.
 - Never create or assign a Kids-owned Permit. The Permit belongs to the Parent–Kids relationship.
 
 ## Owner Dashboard

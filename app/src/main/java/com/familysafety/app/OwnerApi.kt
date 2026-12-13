@@ -88,10 +88,9 @@ class OwnerApi(context: Context) {
         val suffix = parentDeviceId?.let { "?parentDeviceId=$it" }.orEmpty()
         return JSONArray(request("/v1/private/parent-access/audit$suffix"))
     }
-    suspend fun grantFreeAccess(parentDeviceId: String, kidsDeviceId: String, durationValue: Int, durationUnit: String): JSONObject =
+    suspend fun grantFreeAccess(parentDeviceId: String, otp: String, planId: String): JSONObject =
         JSONObject(request("/v1/private/free-access-grants", "POST",
-            JSONObject().put("parentDeviceId",parentDeviceId).put("kidsDeviceId",kidsDeviceId)
-                .put("durationValue",durationValue).put("durationUnit",durationUnit)))
+            JSONObject().put("parentDeviceId", parentDeviceId).put("otp", otp).put("planId", planId)))
     suspend fun revokeFreeAccess(permitId: String): JSONObject =
         JSONObject(request("/v1/private/free-access-grants/$permitId/revoke", "POST", JSONObject()))
     suspend fun activateFreeAccess(permitId: String): JSONObject =

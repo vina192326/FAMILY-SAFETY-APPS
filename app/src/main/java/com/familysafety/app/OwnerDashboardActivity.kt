@@ -50,6 +50,9 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var parentAccounts by remember { mutableStateOf(JSONArray()) }
     var auditRows by remember { mutableStateOf(JSONArray()) }
     var selectedKidsParentId by remember { mutableStateOf("") }
+    var ownerFreeOtp by remember { mutableStateOf("") }
+    var ownerFreePlanId by remember { mutableStateOf("") }
+    var ownerFreePlanMenu by remember { mutableStateOf(false) }
     var kidsDeviceRows by remember { mutableStateOf(JSONArray()) }
     var confirmRemoveKids by remember { mutableStateOf("") }
     var confirmDeleteParent by remember { mutableStateOf("") }
@@ -410,6 +413,42 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         }
                     }
                     if (selectedKidsParentId.isNotBlank()) {
+                        item { Text("Owner Free Permit • Selected Parent: $selectedKidsParentId", style = MaterialTheme.typography.titleMedium) }
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Only for Owner-approved free access. Verify the Kids OTP here, then choose an active plan. Paid Parent purchases do not use this Owner verification flow.", style = MaterialTheme.typography.bodySmall)
+                                OutlinedTextField(value = ownerFreeOtp, onValueChange = { ownerFreeOtp = it.filter(Char::isDigit).take(6) },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("Kids 6-digit OTP (one-time)") },
+                                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                                val activePlans = (0 until plans.length()).mapNotNull { plans.optJSONObject(it) }
+                                    .filter { it.optBoolean("active", true) && it.optString("id").isNotBlank() }
+                                val selectedFreePlan = activePlans.firstOrNull { it.optString("id") == ownerFreePlanId }
+                                TextButton(enabled = activePlans.isNotEmpty() && !busy, onClick = { ownerFreePlanMenu = true }) {
+                                    Text(selectedFreePlan?.let { "${it.optString("name")} • ${it.optInt("durationValue")} ${it.optString("durationUnit")}" }
+                                        ?: "Choose plan for free Permit")
+                                }
+                                DropdownMenu(expanded = ownerFreePlanMenu, onDismissRequest = { ownerFreePlanMenu = false }) {
+                                    activePlans.forEach { plan ->
+                                        DropdownMenuItem(text = { Text("${plan.optString("name")} • ${plan.optInt("durationValue")} ${plan.optString("durationUnit")}") },
+                                            onClick = { ownerFreePlanId = plan.optString("id"); ownerFreePlanMenu = false })
+                                    }
+                                }
+                                Button(enabled = !busy && ownerFreeOtp.length == 6 && selectedFreePlan != null, onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        runCatching {
+                                            val grant = api.grantFreeAccess(selectedKidsParentId, ownerFreeOtp, ownerFreePlanId)
+                                            ownerFreeOtp = ""
+                                            kidsDeviceRows = api.parentKidsDevices(selectedKidsParentId)
+                                            auditRows = api.parentAccessAudit()
+                                            message = "OTP verified. Free Permit issued for ${grant.optString("planName")}; expires ${grant.optString("expiresAt")}."
+                                        }.onFailure { message = it.message ?: "OTP verification / Free Permit failed" }
+                                        busy = false
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Verifying…" else "Verify OTP & Issue Free Permit") }
+                            }
+                        }
+                        item { Divider() }
                         item { Text("Individual Kids Device Control • Parent: $selectedKidsParentId", style = MaterialTheme.typography.titleMedium) }
                         if (kidsDeviceRows.length() == 0) item { Text("No linked Kids devices for this Parent.") }
                         items((0 until kidsDeviceRows.length()).toList()) { index ->
