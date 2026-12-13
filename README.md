@@ -5,6 +5,7 @@
 
 The target product is one Android application with three separated experiences:
 - **Parent Mode** — direct Parent Dashboard; no account login.
+  Parent Mode itself is FREE, UNLIMITED and LIFETIME; it has no subscription, renewal or expiry gate. Kids-device Permits remain a separate access/consent rule.
 - **Kids Mode** — free to use, no subscription/payment; generates a temporary pairing OTP.
 - **Private settings entry** — neutral public label; Owner Dashboard is shown only after server-side Owner authentication.
 

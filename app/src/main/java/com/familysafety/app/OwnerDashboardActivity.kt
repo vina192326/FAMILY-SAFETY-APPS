@@ -41,7 +41,6 @@ class OwnerDashboardActivity : ComponentActivity() {
 private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Unit, onQrDataChange: (String) -> Unit) {
     var loggedIn by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
-    var userId by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var editingPlanId by remember { mutableStateOf<String?>(null) }
@@ -64,6 +63,9 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var extendDurationValue by remember { mutableStateOf("1") }
     var extendDurationUnit by remember { mutableStateOf("DAYS") }
     var plans by remember { mutableStateOf(JSONArray()) }
+    var ownerPasswords by remember { mutableStateOf(JSONArray()) }
+    var passwordCurrent by remember { mutableStateOf("") }
+    var passwordNew by remember { mutableStateOf("") }
     var whatsapp by remember { mutableStateOf("") }
     var paymentMethod by remember { mutableStateOf("UPI") }
     var paymentLabel by remember { mutableStateOf("Payment") }
@@ -87,7 +89,8 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                 parentAccounts = api.parentAccessAccounts()
                 auditRows = api.parentAccessAudit()
                 plans = api.plans()
-                whatsapp = api.supportNumber().ifBlank { "7091523681" }
+                ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
+                whatsapp = api.supportNumber()
                 submissions = api.paymentSubmissions()
                 val settings = api.paymentReceiving()
                 paymentMethod = settings.optString("methodType", "UPI")
@@ -108,24 +111,78 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     MaterialTheme {
         Scaffold { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { Text("Owner Console", style = MaterialTheme.typography.titleLarge) }
                 if (!loggedIn) {
-                    item { Text("Secure Owner access", style = MaterialTheme.typography.titleLarge) }
-                    item { OutlinedTextField(userId, { userId = it }, Modifier.fillMaxWidth(), label = { Text("Owner ID (if configured)") }, singleLine = true) }
-                    item { OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Owner password") },
+                    item { OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)) }
                     item {
                         Button(enabled = password.isNotBlank() && !busy, onClick = {
                             scope.launch {
                                 busy = true
-                                runCatching { api.login(password, userId); loggedIn = true; password = ""; refresh() }
+                                runCatching { api.login(password); loggedIn = true; password = ""; refresh() }
                                     .onFailure { message = it.message ?: "Owner authentication failed" }
                                 busy = false
                             }
-                        }) { Text(if (busy) "Signing in…" else "Sign in") }
+                        }) { Text(if (busy) "Please wait…" else "Continue") }
                     }
                 } else {
+                    item { Text("Owner password settings", style = MaterialTheme.typography.titleLarge) }
+                    item { Text("Active passwords: ${ownerPasswords.length()} / 10. Passwords are stored as secure hashes; they cannot be viewed after saving.", style = MaterialTheme.typography.bodySmall) }
+                    item { OutlinedTextField(passwordCurrent, { passwordCurrent = it }, Modifier.fillMaxWidth(), label = { Text("An existing Owner password (confirmation)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)) }
+                    item { OutlinedTextField(passwordNew, { passwordNew = it }, Modifier.fillMaxWidth(), label = { Text("Add a new password (12–128 characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)) }
+                    item {
+                        Button(enabled = !busy && passwordCurrent.isNotBlank() && passwordNew.length in 12..128 && ownerPasswords.length() < 10, onClick = {
+                            scope.launch {
+                                busy = true
+                                runCatching {
+                                    api.addOwnerPassword(passwordCurrent, passwordNew)
+                                    ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
+                                    passwordNew = ""
+                                    message = "Additional Owner password saved and verified."
+                                }.onFailure { message = it.message ?: "Could not add Owner password" }
+                                busy = false
+                            }
+                        }) { Text("Add password") }
+                    }
+                    items((0 until ownerPasswords.length()).toList()) { index ->
+                        val row = ownerPasswords.optJSONObject(index) ?: org.json.JSONObject()
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Owner password #${index + 1}", style = MaterialTheme.typography.titleMedium)
+                                    Text("Added: ${row.optString("createdAt")}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Column {
+                                    TextButton(enabled = !busy && passwordCurrent.isNotBlank() && passwordNew.length in 12..128, onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                api.replaceOwnerPassword(row.optLong("id"), passwordCurrent, passwordNew)
+                                                ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
+                                                passwordNew = ""
+                                                message = "Selected Owner password updated."
+                                            }.onFailure { message = it.message ?: "Could not update password" }
+                                            busy = false
+                                        }
+                                    }) { Text("Edit") }
+                                    TextButton(enabled = !busy && ownerPasswords.length() > 1 && passwordCurrent.isNotBlank(), onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                api.removeOwnerPassword(row.optLong("id"), passwordCurrent)
+                                                ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
+                                                message = "Selected password removed."
+                                            }.onFailure { message = it.message ?: "Could not remove password" }
+                                            busy = false
+                                        }
+                                    }) { Text("Remove") }
+                                }
+                            }
+                        }
+                    }
+                    item { Text("Parent access policy: FREE • UNLIMITED • LIFETIME", style = MaterialTheme.typography.titleMedium) }
+                    item { Text("Parent Mode remains free permanently. This does not waive any separate Kids-device consent or device permission requirements.", style = MaterialTheme.typography.bodySmall) }
+                    item { Divider() }
                     item { Text("Subscription plans", style = MaterialTheme.typography.titleLarge) }
                     item { OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Plan name") }) }
                     item { OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' }.take(10) }, Modifier.fillMaxWidth(), label = { Text("Price (INR)") }) }
