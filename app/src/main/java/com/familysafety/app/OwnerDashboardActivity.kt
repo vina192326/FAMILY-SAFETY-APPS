@@ -332,7 +332,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                                 }.onFailure { message = it.message ?: "Account status update failed" }
                                                 busy = false
                                             }
-                                        }) { Text(status) }
+                                        }) { Text(if (status == "BLACKLISTED") "Blacklist" else status) }
                                     }
                                     TextButton(enabled = !busy && selectedStatus != "ACTIVE", onClick = {
                                         scope.launch {
@@ -539,7 +539,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                     }.onFailure { message = it.message ?: "Delete failed" }
                                     busy = false
                                 }
-                            }) { Text("Delete permanently") } },
+                            }) { Text("Confirm delete access") } },
                             dismissButton = { TextButton(onClick = { confirmDeleteParent = "" }) { Text("Cancel") } })
                     } }
                     item { Text("Owner Action History", style = MaterialTheme.typography.titleMedium) }
