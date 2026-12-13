@@ -638,22 +638,6 @@ Renewal: ${permit.optString("renewalLabel")}""")
                         activePage = "Payment Order"
                     }
                 }.onFailure { message = it.message ?: "Unable to load payment options" }; loading = false } }) { Text(if (loading) "Loading payment options…" else "Continue to payment") } }
-                item {
-                    OutlinedButton(enabled = !loading, onClick = {
-                        scope.launch {
-                            loading = true
-                            runCatching {
-                                api.requestLifetimeAccess(pairingSessionId)
-                                val number = api.supportContact().optString("whatsappNumber").filter { it.isDigit() }
-                                check(number.length in 8..15) { "WhatsApp support is not configured yet." }
-                                val messageText = Uri.encode("Hello, I would like to apply for Lifetime Access. Please verify my Parent device and Kids device. Pairing reference: $pairingSessionId")
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number?text=$messageText")))
-                                message = "Lifetime request submitted. Owner approval is required."
-                            }.onFailure { message = it.message ?: "Unable to submit Lifetime request" }
-                            loading = false
-                        }
-                    }) { Text("Ask Owner about Lifetime Access on WhatsApp") }
-                }
             }
             "Manual Payment" -> {
                 val method = paymentReceiving.optString("methodType")
