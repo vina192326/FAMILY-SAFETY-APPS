@@ -47,8 +47,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var planActive by remember { mutableStateOf(true) }
     var durationValue by remember { mutableStateOf("1") }
     var durationUnit by remember { mutableStateOf("HOURS") }
-    var requests by remember { mutableStateOf(JSONArray()) }
-    var freeGrants by remember { mutableStateOf(JSONArray()) }
     var parentAccounts by remember { mutableStateOf(JSONArray()) }
     var auditRows by remember { mutableStateOf(JSONArray()) }
     var selectedKidsParentId by remember { mutableStateOf("") }
@@ -56,13 +54,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var confirmRemoveKids by remember { mutableStateOf("") }
     var confirmDeleteParent by remember { mutableStateOf("") }
     var pendingParentNote by remember { mutableStateOf("") }
-    var freeParentId by remember { mutableStateOf("") }
-    var freeKidsId by remember { mutableStateOf("") }
-    var freeDurationValue by remember { mutableStateOf("1") }
-    var freeDurationUnit by remember { mutableStateOf("HOURS") }
-    var extendPermitId by remember { mutableStateOf("") }
-    var extendDurationValue by remember { mutableStateOf("1") }
-    var extendDurationUnit by remember { mutableStateOf("DAYS") }
     var plans by remember { mutableStateOf(JSONArray()) }
     var ownerPasswords by remember { mutableStateOf(JSONArray()) }
     var passwordCurrent by remember { mutableStateOf("") }
@@ -85,8 +76,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
         scope.launch {
             busy = true
             runCatching {
-                requests = api.lifetimeRequests()
-                freeGrants = api.freeAccessGrants()
                 parentAccounts = api.parentAccessAccounts()
                 auditRows = api.parentAccessAudit()
                 plans = api.plans()
@@ -627,37 +616,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 OutlinedButton(enabled = !busy, onClick = { scope.launch { busy = true; runCatching { api.rejectPaymentSubmission(row.optString("submissionId")); message = "Submission rejected."; refresh() }.onFailure { message = it.message ?: "Rejection failed" }; busy = false } }) { Text("Reject") }
                             }
                         } }
-                    }
-                    item { Divider() }
-                    item { Text("Lifetime access requests", style = MaterialTheme.typography.titleLarge) }
-                    if (requests.length() == 0) item { Text("No pending Lifetime requests.") }
-                    items((0 until requests.length()).toList()) { index ->
-                        val row = requests.optJSONObject(index) ?: org.json.JSONObject()
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Parent: ${row.optString("parentDeviceId")}")
-                                Text("Kids: ${row.optString("kidsDeviceId")}")
-                                Text("Requested: ${row.optString("requestedAt")}")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(enabled = !busy, onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            runCatching { api.approveLifetime(row.optString("requestId")); message = "Lifetime Permit issued." ; refresh() }
-                                                .onFailure { message = it.message ?: "Approval failed" }
-                                            busy = false
-                                        }
-                                    }) { Text("Approve") }
-                                    OutlinedButton(enabled = !busy, onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            runCatching { api.rejectLifetime(row.optString("requestId")); message = "Request rejected."; refresh() }
-                                                .onFailure { message = it.message ?: "Rejection failed" }
-                                            busy = false
-                                        }
-                                    }) { Text("Reject") }
-                                }
-                            }
-                        }
                     }
                     item { Divider() }
                     item { Text("WhatsApp support number", style = MaterialTheme.typography.titleLarge) }
