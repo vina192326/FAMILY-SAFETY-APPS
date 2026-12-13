@@ -181,8 +181,8 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             }
                         }
                     }
-                    item { Text("Parent access policy: FREE • UNLIMITED • LIFETIME", style = MaterialTheme.typography.titleMedium) }
-                    item { Text("Parent Mode remains free permanently. This does not waive any separate Kids-device consent or device permission requirements.", style = MaterialTheme.typography.bodySmall) }
+                    item { Text("Owner Dashboard access: FREE • UNLIMITED • LIFETIME", style = MaterialTheme.typography.titleMedium) }
+                    item { Text("Owner access never requires a Permit or subscription. Parent plans are purchased separately for each Parent–Kids link; Kids Mode is completely free.", style = MaterialTheme.typography.bodySmall) }
                     item { Divider() }
                     item { Text("Subscription plans", style = MaterialTheme.typography.titleLarge) }
                     item { OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Plan name") }) }
@@ -554,109 +554,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         } }
                     }
                     item { Divider() }
-                    item { Text("Individual Free Access Approval", style = MaterialTheme.typography.titleLarge) }
-                    item { Text("Only Owner can issue a temporary free Permit to one selected Parent + Kids device pair. Device IDs stay in this private dashboard.", style = MaterialTheme.typography.bodySmall) }
-                    item { OutlinedTextField(freeParentId, { freeParentId = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Parent Device ID") }, singleLine = true) }
-                    item { OutlinedTextField(freeKidsId, { freeKidsId = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Kids Device ID") }, singleLine = true) }
-                    item { OutlinedTextField(freeDurationValue, { freeDurationValue = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("Free duration value") }, singleLine = true) }
-                    item { Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("HOURS", "DAYS", "MONTHS", "YEARS").forEach { unit ->
-                            TextButton(onClick = { freeDurationUnit = unit }) { Text(if (freeDurationUnit == unit) "✓ $unit" else unit) }
-                        }
-                    } }
-                    item { Button(enabled = !busy && freeParentId.isNotBlank() && freeKidsId.isNotBlank() && freeDurationValue.toIntOrNull() != null, onClick = {
-                        scope.launch {
-                            busy = true
-                            runCatching {
-                                val grant = api.grantFreeAccess(freeParentId,freeKidsId,freeDurationValue.toInt(),freeDurationUnit)
-                                freeGrants = api.freeAccessGrants()
-                                auditRows = api.parentAccessAudit()
-                                message = "Free access approved. Expires: " + grant.optString("expiresAt")
-                                freeParentId = ""; freeKidsId = ""; freeDurationValue = "1"; freeDurationUnit = "HOURS"
-                            }.onFailure { message = it.message ?: "Free access could not be approved" }
-                            busy = false
-                        }
-                    }) { Text("Approve Free Access") } }
-                    item { Text("Owner-issued Free Access records", style = MaterialTheme.typography.titleMedium) }
-                    if (freeGrants.length() == 0) item { Text("No Owner-issued free access records.") }
-                    items((0 until freeGrants.length()).toList()) { index ->
-                        val grant = freeGrants.optJSONObject(index) ?: org.json.JSONObject()
-                        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Parent: ${grant.optString("parentDeviceId")}")
-                            Text("Kids: ${grant.optString("kidsDeviceId")}")
-                            Text("Duration: ${grant.optInt("durationValue")} ${grant.optString("durationUnit")}")
-                            Text("Expires: ${grant.optString("expiresAt")}")
-                            Text(if (grant.optBoolean("revoked")) "REVOKED" else if (grant.optBoolean("active")) "ACTIVE" else "EXPIRED")
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (!grant.optBoolean("revoked") && grant.optBoolean("active")) {
-                                    OutlinedButton(enabled = !busy, onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            runCatching {
-                                                api.revokeFreeAccess(grant.optString("permitId"))
-                                                freeGrants = api.freeAccessGrants()
-                                                auditRows = api.parentAccessAudit()
-                                                message = "Free access revoked."
-                                            }.onFailure { message = it.message ?: "Unable to revoke free access" }
-                                            busy = false
-                                        }
-                                    }) { Text("Deactivate / Revoke") }
-                                } else if (grant.optBoolean("revoked")) {
-                                    OutlinedButton(enabled = !busy, onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            runCatching {
-                                                api.activateFreeAccess(grant.optString("permitId"))
-                                                freeGrants = api.freeAccessGrants()
-                                                auditRows = api.parentAccessAudit()
-                                                message = "Free access activated again."
-                                            }.onFailure { message = it.message ?: "Permit cannot be reactivated" }
-                                            busy = false
-                                        }
-                                    }) { Text("Activate") }
-                                }
-                                OutlinedButton(enabled = !busy, onClick = {
-                                    extendPermitId = grant.optString("permitId")
-                                    extendDurationValue = "1"
-                                    extendDurationUnit = "DAYS"
-                                }) { Text("Extend duration") }
-                            }
-                        } }
-                    }
-                    item { if (extendPermitId.isNotBlank()) {
-                        AlertDialog(onDismissRequest = { extendPermitId = "" },
-                            title = { Text("Extend Free Permit") },
-                            text = {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(extendDurationValue, { extendDurationValue = it.filter(Char::isDigit).take(5) },
-                                        label = { Text("Additional duration") }, singleLine = true)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        listOf("HOURS","DAYS","MONTHS","YEARS").forEach { unit ->
-                                            TextButton(onClick = { extendDurationUnit = unit }) {
-                                                Text(if (extendDurationUnit == unit) "✓ $unit" else unit)
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            confirmButton = { TextButton(enabled = !busy && (extendDurationValue.toIntOrNull() ?: 0) > 0, onClick = {
-                                val permit = extendPermitId
-                                val value = extendDurationValue.toIntOrNull() ?: 0
-                                val unit = extendDurationUnit
-                                extendPermitId = ""
-                                scope.launch {
-                                    busy = true
-                                    runCatching {
-                                        val result = api.extendFreeAccess(permit,value,unit)
-                                        freeGrants = api.freeAccessGrants()
-                                        auditRows = api.parentAccessAudit()
-                                        message = "Free Permit extended until ${result.optString("expiresAt")}."
-                                    }.onFailure { message = it.message ?: "Free Permit extension failed" }
-                                    busy = false
-                                }
-                            }) { Text("Extend") } },
-                            dismissButton = { TextButton(onClick = { extendPermitId = "" }) { Text("Cancel") } })
-                    } }
                     item { Divider() }
                     item { Text("Owner controlled payment receiving", style = MaterialTheme.typography.titleLarge) }
                     item { Text("Only one method is stored at a time. Saving replaces the previous method; deactivation hides payment details from Parents.", style = MaterialTheme.typography.bodySmall) }
