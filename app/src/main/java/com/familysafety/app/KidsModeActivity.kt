@@ -198,8 +198,6 @@ internal class KidsApi(private val context: Context) {
         return result
     }
 
-    fun currentDeviceId(): String = prefs.getString("device_id", "").orEmpty()
-
     suspend fun reconnect(): JSONObject = JSONObject(request("/v1/kids/reconnect", "POST", JSONObject()))
 
     suspend fun pendingPairingRequests(): JSONArray = JSONArray(request("/v1/kids/pairing/requests"))
@@ -496,7 +494,7 @@ private fun KidsModeScreen(api: KidsApi) {
     }
 
     LaunchedEffect(Unit) {
-        runCatching { api.bootstrap(); kidsDeviceId = api.currentDeviceId() }.onFailure { error = it.message }
+        runCatching { api.bootstrap(); kidsDeviceId = api.deviceId() }.onFailure { error = it.message }
         lastSosQueued = KidsPendingSyncStore.hasQueuedSafetyEvent(context, "SOS")
         val linkResult = runCatching { api.reconnect() }
         val link = linkResult.getOrNull()
@@ -561,7 +559,7 @@ private fun KidsModeScreen(api: KidsApi) {
                                         isPaired = true
                                         pairingStatus = if (link.optString("permitStatus") == "ACTIVE") "Paired — Permit active"
                                             else "Paired — Permit ${link.optString("permitStatus").lowercase()}; data sharing is paused"
-                                        otp = "Device already paired"
+                                        otp = ""
                                         expiry = ""
                                         message = "Existing Parent link refreshed. No new OTP was needed."
                                     }.onFailure { failure ->
@@ -842,7 +840,7 @@ private fun KidsModeScreen(api: KidsApi) {
                             }
                             isPaired = activeRemaining > 0
                             pairingStatus = if (isPaired) "Paired — ${activeRemaining} Parent device(s) linked"
-                                else "No active Parent links — generate a new pairing code"
+                                else "No active Parent links — Owner can issue a free Permit using a fresh OTP"
                             if (!isPaired) {
                                 otp = api.rotateOtp().optString("pairingOtp")
                             }

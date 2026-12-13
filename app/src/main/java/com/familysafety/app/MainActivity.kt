@@ -312,7 +312,7 @@ private fun HomePage(info: String, devices: JSONArray, busy: Boolean, onAction: 
         }
         item { SectionTitle("Monitored Children", "${devices.length()} linked") }
         if (devices.length() == 0) item {
-            EmptyCard("No Kids device linked", "Add a child profile, then link their Kids device using the OTP generated on that device.", "Link Device") { onAction("Link Device") }
+            EmptyCard("No Kids device linked", "Add a child profile, enter the Kids Device ID, and approve the Parent request on the Kids device.", "Link Device") { onAction("Link Device") }
         }
         items((0 until devices.length()).toList()) { i ->
             val d = devices.optJSONObject(i) ?: JSONObject()
@@ -322,7 +322,7 @@ private fun HomePage(info: String, devices: JSONArray, busy: Boolean, onAction: 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ActionTile("Add Child", "Profile & age", Icons.Default.PersonAdd, Modifier.weight(1f)) { onAction("Add Child") }
-                ActionTile("Link Device", "OTP pairing", Icons.Default.QrCodeScanner, Modifier.weight(1f)) { onAction("Link Device") }
+                ActionTile("Link Device", "Kids approval", Icons.Default.QrCodeScanner, Modifier.weight(1f)) { onAction("Link Device") }
             }
         }
         item {
@@ -361,7 +361,7 @@ private fun ChildCard(d: JSONObject, onOpen: () -> Unit, onHistory: () -> Unit) 
 private fun DevicesPage(devices: JSONArray, onAction: (String) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionTitle("Devices & Diagnostics", "${devices.length()} linked") }
-        item { ActionTile("Pair a Kids device", "OTP + plan + verified payment", Icons.Default.AddLink, Modifier.fillMaxWidth()) { onAction("Pair Device") } }
+        item { ActionTile("Pair a Kids device", "Kids approval + plan + payment", Icons.Default.AddLink, Modifier.fillMaxWidth()) { onAction("Pair Device") } }
         items((0 until devices.length()).toList()) { i ->
             val d = devices.optJSONObject(i) ?: JSONObject()
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {

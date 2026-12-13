@@ -11,8 +11,8 @@
 ## Parent Mode
 - Opens Parent Dashboard directly. No email, username, password or account-registration form.
 - A locally generated installation identity is registered with the backend and protected using Android Keystore-backed credentials. This is device identity, not a user login.
-- Paid Parent checkout uses the normal pairing flow and server-side payment verification; Owner OTP approval is not part of paid checkout.
-- Owner-issued free access is a separate private flow: Owner selects a Parent device, enters a fresh one-use Kids OTP and selects an active plan. Backend derives the Kids device from the OTP and issues a time-limited Permit only for that exact pair.
+- Paid Parent checkout uses the Kids Device ID and explicit Kids-side approval; it does not require OTP or Owner verification. Parent can select a plan only after Kids approves.
+- Owner-issued free access is a separate private flow: Owner selects a Parent device, enters a fresh one-use Kids OTP and selects an active plan. Backend derives the Kids device from the OTP and issues a time-limited Permit only for that exact pair. This OTP is not used in paid checkout.
 - Plans show amount/currency, duration value and unit (minutes, hours, days, months or years), history-access period, and every included permission/capability.
 - Linking is not active when an order is merely created, a payment app is opened, or a client says success.
 - Device becomes linked only after server-side payment verification and Permit issuance.
