@@ -123,7 +123,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                     .onFailure { message = it.message ?: "Owner authentication failed" }
                                 busy = false
                             }
-                        }) { Text(if (busy) "Signing in…" else "Sign in") }
+                        }) { Text(if (busy) "Please wait…" else "Continue") }
                     }
                 } else {
                     item { Text("Owner password settings", style = MaterialTheme.typography.titleLarge) }
