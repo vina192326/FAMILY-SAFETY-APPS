@@ -1,5 +1,7 @@
 # Final product requirements — FAMILY SAFETY ONE APK
 
+> Licensing authority: [Confirmed licensing rules](CONFIRMED_LICENSING_RULES.md). That document supersedes older statements in this file about free/lifetime Parent access or Permit ownership.
+
 ## App packaging and mode separation
 - Exactly one Android application ID: `com.familysafety.app`; Parent, Kids and private Owner surfaces are separate navigation graphs within this APK.
 - Preserve approved screen layouts, colors, typography, spacing, icons and interaction hierarchy. The uploaded Stitch HTML/PNG references are design source material; do not replace them with generic screens.
