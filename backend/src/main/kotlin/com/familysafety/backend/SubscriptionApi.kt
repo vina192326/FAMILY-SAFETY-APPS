@@ -262,6 +262,19 @@ fun Route.subscriptionAndLifetimeRoutes() {
             val planId = runCatching { UUID.fromString(req.planId) }.getOrNull()
                 ?: return@post call.familyFail("PLAN_ID_INVALID")
             if (!req.otp.matches(Regex("[0-9]{6}"))) return@post call.familyFail("OTP_INVALID_OR_EXPIRED", HttpStatusCode.Forbidden)
+            val attempts = familyDb.connection.use { c ->
+                c.prepareStatement("""SELECT count(*) FROM owner_free_otp_attempts
+                    WHERE parent_device_id=? AND attempted_at>now()-interval '15 minutes'""").use { p ->
+                    p.setObject(1, parentId)
+                    p.executeQuery().use { r -> r.next(); r.getInt(1) }
+                }
+            }
+            if (attempts >= 8) return@post call.familyFail("OTP_RATE_LIMITED", HttpStatusCode.TooManyRequests)
+            familyDb.connection.use { c ->
+                c.prepareStatement("INSERT INTO owner_free_otp_attempts(parent_device_id) VALUES(?)").use { p ->
+                    p.setObject(1, parentId); p.executeUpdate()
+                }
+            }
             val pepper = System.getenv("TOKEN_PEPPER").orEmpty()
             if (pepper.isBlank()) return@post call.familyFail("SERVER_SECURITY_CONFIGURATION_MISSING", HttpStatusCode.ServiceUnavailable)
             val otpHash = MessageDigest.getInstance("SHA-256")
