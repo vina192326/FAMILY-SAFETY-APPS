@@ -43,6 +43,13 @@ class OwnerApi(context: Context) {
         return response
     }
 
+    suspend fun ownerPasswords(): JSONObject = JSONObject(request("/v1/private/passwords"))
+    suspend fun addOwnerPassword(currentPassword: String, newPassword: String): JSONObject =
+        JSONObject(request("/v1/private/passwords", "POST",
+            JSONObject().put("currentPassword", currentPassword).put("newPassword", newPassword)))
+    suspend fun removeOwnerPassword(id: Long, currentPassword: String): JSONObject =
+        JSONObject(request("/v1/private/passwords/$id/remove", "POST", JSONObject().put("currentPassword", currentPassword)))
+
     suspend fun plans(): JSONArray = JSONArray(request("/v1/private/subscription/plans"))
     suspend fun createPlan(name: String, amountPaise: Long, value: Int, unit: String, active: Boolean = true): JSONObject =
         JSONObject(request("/v1/private/subscription/plans", "POST",
