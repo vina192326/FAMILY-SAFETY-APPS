@@ -219,17 +219,18 @@ Gate: reproducible CI, API/integration/security tests, physical-device matrix, d
 Existing code and PRs must be checked before each phase. The current Owner Parent access work includes 20 app-level feature switches, but Safe Places/Geofence, Routines/Screen Time, Data Export and Guardian Management are future gates until their screens/APIs are built. Existing Kids permission snapshots do not remotely grant Android permissions. The requested multi-Parent/multi-Kids graph, Firebase presence/signaling, WebSocket sessions and WebRTC media are roadmap work until their full end-to-end implementation and tests are merged.
 
 
-## Kids low-disturbance notification policy
+## Kids notification policy — Touch Control only
 
-The Kids experience should be quiet by default without concealing sensitive activity or bypassing Android privacy controls.
+The requested Kids notification behavior is intentionally minimal:
 
-- Keep one low-importance, ongoing notification for the app's persistent family-safety/background connection when Android requires a foreground-service notification. Use the clear label **“Family Suraksha ON”**; do not use sound, vibration, heads-up display or repeated reminders for routine heartbeats, reconnect attempts, syncs or ordinary status refreshes.
-- When an explicitly approved Touch Control session is active, update that same ongoing notification to **“Family Suraksha ON · Touch Control Active”** and provide a clear Stop action. Do not create duplicate notifications for each heartbeat or command.
-- If Touch Control is not active, do not imply that it is active. The ongoing connection notification must not be used to disguise camera, microphone, screen capture or location collection.
-- Pairing requests, permission requests and other actions that require a Kids-device decision must remain visible and understandable. They may be grouped or delivered quietly where Android permits, but must not be silently approved, hidden, or made impossible to review.
-- Camera, microphone, screen capture and location sessions must have their own accurate, visible in-app/session state and any Android-required system indicators or foreground-service notification. Never suppress Android privacy indicators, runtime permission dialogs, MediaProjection consent, or OS notifications required by platform policy.
-- Respect the user's Android notification settings. If notification permission is denied or the user disables the channel, show the resulting limitation in the app; do not claim guaranteed persistent background operation.
-- Use a dedicated low-importance notification channel for routine connection status and separate appropriately important channels for genuine safety alerts or decisions. Do not downgrade urgent SOS/safety alerts merely to achieve a quiet experience.
-- Acceptance tests: routine sync/reconnect produces no repeated alerts; exactly one ongoing connection notification is maintained when required; Touch Control updates that notification and Stop ends the session; sensitive session indicators remain visible; permission denial/revocation is respected; Android 10+ behavior is verified on physical devices.
+- Do not show a routine, persistent “connected” notification just because the Kids app is installed, paired with a Parent, syncing, reconnecting, or collecting an already-consented background safety signal.
+- Do not send separate notifications for routine sync, heartbeat, online/offline refresh, Parent-device link maintenance or ordinary background work. Show connection and collection status inside the Kids app when it is opened.
+- **Only while an explicitly approved Touch Control session is active**, show the notification text exactly: **“Family Suraksha ON”**. Do not append extra status text, Parent names, technical details or promotional wording.
+- Do not create a notification for every touch/control event. Maintain one session notification while that session is active; remove it when the session ends or is revoked.
+- If Android requires a foreground-service notification for the particular implementation, use the exact text above during the active Touch Control session. Do not run an ongoing foreground service merely to simulate a persistent connection notification.
+- Use WorkManager and other eligible background mechanisms for routine sync where possible; these do not justify repeated user-facing notifications. Android may delay or stop background work.
+- This preference does not suppress Android runtime permission prompts, MediaProjection consent, system privacy indicators for camera/microphone/screen capture, or other notices that Android requires. Sensitive capabilities must still be separately disclosed, explicitly consented, visible while active, and revocable.
+- Pairing and permission decisions must be made through the app's UI. They need not generate a separate notification when the user is not in the app, but must not be silently approved or concealed; show pending requests the next time Kids Mode is opened.
+- Acceptance tests: no notifications for install/pairing maintenance/routine sync/heartbeat/reconnect; exactly one notification with the exact text “Family Suraksha ON” during an approved Touch Control session; notification disappears when Touch Control stops; Android-required permission/privacy indicators remain intact; verify on Android 10+ physical devices.
 
-This is a product requirement, not yet proof that the notification behavior is implemented. Implementation must audit all notification producers and foreground services, consolidate routine status into one channel/notification, and pass the acceptance tests above.
+This is the requested product behavior, not proof that it is implemented. Audit every notification producer, worker and service before claiming completion. Android platform-required notices and privacy indicators cannot be disabled by this app.
