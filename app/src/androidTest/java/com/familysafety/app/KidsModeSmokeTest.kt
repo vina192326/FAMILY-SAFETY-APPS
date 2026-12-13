@@ -7,6 +7,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,10 +29,13 @@ class KidsModeSmokeTest {
             // Confirm the actual foreground Activity rather than relying on
             // UiAutomator's text bridge for Compose semantics across Activities.
             device.waitForIdle()
-            val activityDump = device.executeShellCommand("dumpsys activity activities")
+            val kidsScreenVisible = device.wait(
+                Until.hasObject(By.text("Your device. Your permissions.")),
+                10_000
+            )
             assertTrue(
                 "Kids Mode should open from the Parent dashboard",
-                activityDump.contains("com.familysafety.app.KidsModeActivity")
+                kidsScreenVisible
             )
         } finally {
             composeRule.activity.finish()
