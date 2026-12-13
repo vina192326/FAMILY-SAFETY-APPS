@@ -134,7 +134,8 @@ fun Route.liveTelemetryRoutes() {
         }
         get("/parent/telemetry") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            if (!parentFeatureAllowed(parentId, "LIVE_LOCATION"))
+            if (!parentFeatureAllowed(parentId, "LIVE_LOCATION") ||
+                !parentFeatureAllowed(parentId, "FAMILY_DATA_DASHBOARD"))
                 return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
