@@ -41,7 +41,6 @@ class OwnerDashboardActivity : ComponentActivity() {
 private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Unit, onQrDataChange: (String) -> Unit) {
     var loggedIn by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
-    var userId by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var editingPlanId by remember { mutableStateOf<String?>(null) }
@@ -112,18 +111,15 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     MaterialTheme {
         Scaffold { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { Text("Owner Console", style = MaterialTheme.typography.titleLarge) }
                 if (!loggedIn) {
-                    item { Text("Secure Owner access", style = MaterialTheme.typography.titleLarge) }
-                    item { OutlinedTextField(userId, { userId = it }, Modifier.fillMaxWidth(), label = { Text("Owner ID (if configured)") }, singleLine = true) }
-                    item { OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Owner password") },
+                    item { OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)) }
                     item {
                         Button(enabled = password.isNotBlank() && !busy, onClick = {
                             scope.launch {
                                 busy = true
-                                runCatching { api.login(password, userId); loggedIn = true; password = ""; refresh() }
+                                runCatching { api.login(password); loggedIn = true; password = ""; refresh() }
                                     .onFailure { message = it.message ?: "Owner authentication failed" }
                                 busy = false
                             }
