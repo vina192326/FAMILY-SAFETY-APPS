@@ -1,12 +1,12 @@
 # FAMILY SAFETY — One Android APK
 
-> **Product vision:** See [docs/PRODUCT_VISION_ROADMAP.md](docs/PRODUCT_VISION_ROADMAP.md) for the future multi-Parent/multi-Kids architecture, consent model, Android limitations and phased delivery gates.
+> **Confirmed licensing rules:** See [docs/CONFIRMED_LICENSING_RULES.md](docs/CONFIRMED_LICENSING_RULES.md) for the authoritative Parent/Kids/Owner pricing and Permit rules.\n>\n> **Product vision:** See [docs/PRODUCT_VISION_ROADMAP.md](docs/PRODUCT_VISION_ROADMAP.md) for the future multi-Parent/multi-Kids architecture, consent model, Android limitations and phased delivery gates.
 >
 > **AI Studio handoff:** See [docs/AI_STUDIO_FINAL_HANDOFF.md](docs/AI_STUDIO_FINAL_HANDOFF.md) for the three-mode acceptance checklist, exact deployment requirements, and a safe AI Studio prompt. The root React/Vite preview is UI-only; it is not the native Android app. A generated provider HTTPS backend URL and PostgreSQL are required for real Parent↔Kids operation. No custom domain is required.
 
 The target product is one Android application with three separated experiences:
 - **Parent Mode** — direct Parent Dashboard; no account login.
-  Parent Mode itself is FREE, UNLIMITED and LIFETIME; it has no subscription, renewal or expiry gate. Kids-device Permits remain a separate access/consent rule.
+  Parent installation/account has no login or general subscription; a separate paid Permit is required for each Parent–Kids device link.
 - **Kids Mode** — free to use, no subscription/payment; generates a temporary pairing OTP.
 - **Private settings entry** — neutral public label; Owner Dashboard is shown only after server-side Owner authentication.
 
@@ -47,7 +47,7 @@ GitHub Actions verified backend/PostgreSQL integration with all 12 Flyway migrat
 ## Security invariants
 
 1. Kids Mode remains free; no Kids login or purchase.
-2. Every Kids installation needs its own Permit and its own successful purchase.
+2. Every Parent–Kids relationship needs its own Permit and verified payment; Kids Mode itself has no Permit or payment.
 3. A Permit cannot be reused for another Kids installation.
 4. Client-side payment success, UPI intent returns, screenshots and UTR strings are not proof of payment.
 5. Owner credentials and backend secrets must never be embedded in the APK or repository.
