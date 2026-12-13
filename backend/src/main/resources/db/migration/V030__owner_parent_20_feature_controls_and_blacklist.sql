@@ -15,5 +15,5 @@ SET enabled_features = (
     SELECT jsonb_agg(DISTINCT feature ORDER BY feature)
     FROM jsonb_array_elements_text(enabled_features || '["PERMISSION_CENTER","FAMILY_DATA_DASHBOARD","SAFE_PLACES_GEOFENCE","ROUTINES_SCREEN_TIME","DATA_EXPORT","GUARDIAN_MANAGEMENT"]'::jsonb) AS features(feature)
 )
-WHERE account_status <> 'DELETED';
+;
 
