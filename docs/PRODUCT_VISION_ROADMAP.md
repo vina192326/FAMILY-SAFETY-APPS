@@ -221,16 +221,15 @@ Existing code and PRs must be checked before each phase. The current Owner Paren
 
 ## Kids notification policy — Touch Control only
 
-The requested Kids notification behavior is intentionally minimal:
+The Kids notification behavior is intentionally minimal:
 
-- Do not show a routine, persistent “connected” notification just because the Kids app is installed, paired with a Parent, syncing, reconnecting, or collecting an already-consented background safety signal.
-- Do not send separate notifications for routine sync, heartbeat, online/offline refresh, Parent-device link maintenance or ordinary background work. Show connection and collection status inside the Kids app when it is opened.
-- **Only while an explicitly approved Touch Control session is active**, show the notification text exactly: **“Family Suraksha ON”**. Do not append extra status text, Parent names, technical details or promotional wording.
-- Do not create a notification for every touch/control event. Maintain one session notification while that session is active; remove it when the session ends or is revoked.
-- If Android requires a foreground-service notification for the particular implementation, use the exact text above during the active Touch Control session. Do not run an ongoing foreground service merely to simulate a persistent connection notification.
-- Use WorkManager and other eligible background mechanisms for routine sync where possible; these do not justify repeated user-facing notifications. Android may delay or stop background work.
-- This preference does not suppress Android runtime permission prompts, MediaProjection consent, system privacy indicators for camera/microphone/screen capture, or other notices that Android requires. Sensitive capabilities must still be separately disclosed, explicitly consented, visible while active, and revocable.
-- Pairing and permission decisions must be made through the app's UI. They need not generate a separate notification when the user is not in the app, but must not be silently approved or concealed; show pending requests the next time Kids Mode is opened.
-- Acceptance tests: no notifications for install/pairing maintenance/routine sync/heartbeat/reconnect; exactly one notification with the exact text “Family Suraksha ON” during an approved Touch Control session; notification disappears when Touch Control stops; Android-required permission/privacy indicators remain intact; verify on Android 10+ physical devices.
+- Do not show a routine notification just because the app is installed, paired with a Parent, syncing, reconnecting, maintaining a link, or performing ordinary background safety updates.
+- Do not send separate notifications for heartbeat, online/offline refresh, Parent-link maintenance or routine background work. Show ordinary status inside Kids Mode when the app is opened.
+- **Only while an explicitly approved Touch Control session is active**, show exactly one ongoing notification. Its only visible text must be **“Family Suraksha”** — no “ON”, “Touch Control Active”, Parent name, device name, task detail or extra wording.
+- Do not create a notification for each touch/control event. Keep that single notification for the active session and remove it when the session ends or is revoked.
+- Do not run an ongoing foreground service merely to simulate a persistent connection notification. Use eligible background mechanisms for routine sync; Android may delay or stop background work.
+- This preference does not suppress Android runtime permission prompts, MediaProjection consent, system privacy indicators for camera/microphone/screen capture, or other notices Android requires. Sensitive capabilities must remain separately disclosed, explicitly consented, visible while active, and revocable.
+- Pairing and permission decisions must not be silently approved or concealed; show pending requests inside Kids Mode when it is opened. Genuine safety-critical alerts such as SOS must remain available.
+- Acceptance tests: no notifications for install/pairing maintenance/routine sync/heartbeat/reconnect; exactly one notification whose only visible text is “Family Suraksha” during an approved Touch Control session; it disappears when Touch Control stops; Android-required permission/privacy indicators remain intact; verify on Android 10+ physical devices.
 
-This is the requested product behavior, not proof that it is implemented. Audit every notification producer, worker and service before claiming completion. Android platform-required notices and privacy indicators cannot be disabled by this app.
+This is the requested product behavior, not proof that it is implemented. Audit every notification producer, worker and service before claiming completion. Android-required notices and privacy indicators cannot be disabled by this app.
