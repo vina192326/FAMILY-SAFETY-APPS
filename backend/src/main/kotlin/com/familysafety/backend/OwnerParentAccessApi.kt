@@ -19,7 +19,9 @@ import java.time.ZoneOffset
 private val ownerManagedParentFeatures = setOf(
     "PAIRING", "PLANS_PAYMENTS", "LIVE_LOCATION", "LOCATION_HISTORY",
     "APP_USAGE", "DEVICE_STATUS", "SAFETY_ALERTS", "DEVICE_MANAGEMENT", "SUPPORT",
-    "MULTI_DEVICE_LINKING", "MULTIPLE_KIDS_MANAGEMENT", "BACKGROUND_SYNC", "DEVICE_REPORTS", "DEVICE_ACTIVITY_HISTORY"
+    "MULTI_DEVICE_LINKING", "MULTIPLE_KIDS_MANAGEMENT", "BACKGROUND_SYNC", "DEVICE_REPORTS", "DEVICE_ACTIVITY_HISTORY",
+    "PERMISSION_CENTER", "FAMILY_DATA_DASHBOARD", "SAFE_PLACES_GEOFENCE",
+    "ROUTINES_SCREEN_TIME", "DATA_EXPORT", "GUARDIAN_MANAGEMENT"
 )
 
 @Serializable
@@ -100,7 +102,7 @@ fun Route.ownerParentAccessRoutes() {
                     CASE WHEN a.account_status='SUSPENDED' AND a.suspended_until IS NOT NULL AND a.suspended_until<=now()
                          THEN 'ACTIVE' ELSE COALESCE(a.account_status,'ACTIVE') END,
                     COALESCE(a.enabled_features,
-                      '["PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC","DEVICE_REPORTS","DEVICE_ACTIVITY_HISTORY"]'::jsonb)::text,
+                      '["PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC","DEVICE_REPORTS","DEVICE_ACTIVITY_HISTORY","PERMISSION_CENTER","FAMILY_DATA_DASHBOARD","SAFE_PLACES_GEOFENCE","ROUTINES_SCREEN_TIME","DATA_EXPORT","GUARDIAN_MANAGEMENT"]'::jsonb)::text,
                     a.note,
                     COALESCE((SELECT jsonb_agg(jsonb_build_object(
                         'kidsDeviceId',b.kids_device_id,'deviceStatus',COALESCE(x.device_status,'ACTIVE'),'permitStatus',
@@ -243,11 +245,11 @@ fun Route.ownerParentAccessRoutes() {
                 ?: return@put call.familyFail("PARENT_ACCESS_REQUEST_INVALID")
             val status = req.accountStatus.uppercase()
             val features = req.enabledFeatures.distinct()
-            if (status !in setOf("ACTIVE","SUSPENDED","BLOCKED","DELETED") ||
+            if (status !in setOf("ACTIVE","SUSPENDED","BLOCKED","BLACKLISTED","DELETED") ||
                 features.any { it !in ownerManagedParentFeatures } || req.note.length > 240 ||
                 (req.displayName?.length ?: 0) > 100 ||
                 (req.temporaryDisableMinutes != null && req.temporaryDisableMinutes !in 1..525600) ||
-                (status in setOf("BLOCKED", "DELETED") && !req.confirmed))
+                (status in setOf("BLOCKED", "BLACKLISTED", "DELETED") && !req.confirmed))
                 return@put call.familyFail("PARENT_ACCESS_REQUEST_INVALID")
             val updated = familyDb.connection.use { c ->
                 c.autoCommit = false
