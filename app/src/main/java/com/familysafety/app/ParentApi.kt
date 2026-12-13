@@ -108,8 +108,11 @@ class ParentApi(private val context: Context) {
     suspend fun disconnectKidsDevice(kidsDeviceId: String): JSONObject =
         JSONObject(request("/v1/parent/device-links/$kidsDeviceId", "DELETE"))
 
-    suspend fun validatePairingOtp(otp: String): JSONObject =
-        JSONObject(request("/v1/parent/pairing/validate", "POST", JSONObject().put("otp", otp)))
+    suspend fun requestKidsPairing(kidsDeviceId: String): JSONObject =
+        JSONObject(request("/v1/parent/pairing/requests", "POST", JSONObject().put("kidsDeviceId", kidsDeviceId)))
+
+    suspend fun pairingRequestStatus(requestId: String): JSONObject =
+        JSONObject(request("/v1/parent/pairing/requests/$requestId"))
 
     suspend fun plans(pairingSessionId: String): JSONArray =
         JSONArray(request("/v1/parent/plans?pairingSessionId=$pairingSessionId"))

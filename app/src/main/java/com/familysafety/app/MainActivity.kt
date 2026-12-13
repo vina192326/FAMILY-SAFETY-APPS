@@ -505,7 +505,7 @@ private fun SettingsPage(search: String, onSearch: (String) -> Unit, pdf: Boolea
 @Composable
 private fun DetailPage(page: String, onBack: () -> Unit, api: ParentApi, selectedDevice: String, onSelectedDevice: (String) -> Unit, pdfPreference: Boolean, onPdfPreference: (Boolean) -> Unit) {
     var activePage by remember(page) { mutableStateOf(page) }
-    var otp by remember { mutableStateOf("") }
+    var kidsIdInput by remember { mutableStateOf("") }
     var pairingSessionId by remember { mutableStateOf("") }
     var planList by remember { mutableStateOf(JSONArray()) }
     var selectedPlanId by remember { mutableStateOf("") }
@@ -609,9 +609,42 @@ Renewal: ${permit.optString("renewalLabel")}""")
                 }
             }
             "Pair Device" -> {
-                item { Text("Enter the 6-digit OTP shown in the Kids app. Plans are shown only after server verification.", color = Muted) }
-                item { OutlinedTextField(otp, { otp = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(), label = { Text("Kids OTP") }, singleLine = true) }
-                item { Button(onClick = { scope.launch { loading = true; runCatching { val result = api.validatePairingOtp(otp); pairingSessionId = result.getString("pairingSessionId"); onSelectedDevice(result.getString("kidsDeviceId")); planList = api.plans(pairingSessionId); activePage = "Select Plan"; message = "Code verified. Select a plan for this Parent–Kids link." }.onFailure { message = it.message ?: "Pairing verification failed" }; loading = false } }, enabled = otp.length == 6 && !loading) { Text(if (loading) "Verifying…" else "Verify OTP") } }
+                item { Text("Enter the Kids Device ID shown in Kids Mode. The Kids device will receive a request and must approve this Parent before plans are shown. Paid plans do not use OTP verification.", color = Muted) }
+                item { OutlinedTextField(kidsIdInput, { kidsIdInput = it.trim().take(64) }, Modifier.fillMaxWidth(), label = { Text("Kids Device ID") }, singleLine = true) }
+                item {
+                    Button(enabled = kidsIdInput.isNotBlank() && !loading, onClick = {
+                        scope.launch {
+                            loading = true
+                            runCatching {
+                                val request = api.requestKidsPairing(kidsIdInput.trim())
+                                val requestId = request.getString("requestId")
+                                message = "Request sent to Kids device. Waiting for approval…"
+                                var approved = false
+                                var rejected = false
+                                for (attempt in 0 until 120) {
+                                    delay(2000)
+                                    val status = api.pairingRequestStatus(requestId)
+                                    when (status.optString("status")) {
+                                        "APPROVED" -> {
+                                            pairingSessionId = status.getString("pairingSessionId")
+                                            onSelectedDevice(status.getString("kidsDeviceId"))
+                                            planList = api.plans(pairingSessionId)
+                                            activePage = "Select Plan"
+                                            message = "Kids device approved this Parent. Select a paid plan."
+                                            approved = true
+                                            break
+                                        }
+                                        "REJECTED" -> { rejected = true; break }
+                                        "EXPIRED" -> break
+                                    }
+                                }
+                                if (!approved) message = if (rejected) "Kids device declined this Parent request."
+                                    else "Still waiting for Kids approval. If the request expires, send a new one."
+                            }.onFailure { message = it.message ?: "Unable to request Kids approval" }
+                            loading = false
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (loading) "Waiting for Kids approval…" else "Request Kids approval") }
+                }
             }
             "Select Plan" -> {
                 item { Text("Choose a plan for this Parent–Kids link. Each different Parent–Kids pair needs its own Permit and verified payment. Kids Mode remains free.", color = Muted) }
