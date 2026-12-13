@@ -55,6 +55,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var kidsDeviceRows by remember { mutableStateOf(JSONArray()) }
     var confirmRemoveKids by remember { mutableStateOf("") }
     var confirmDeleteParent by remember { mutableStateOf("") }
+    var pendingParentNote by remember { mutableStateOf("") }
     var freeParentId by remember { mutableStateOf("") }
     var freeKidsId by remember { mutableStateOf("") }
     var freeDurationValue by remember { mutableStateOf("1") }
@@ -319,7 +320,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     listOf("ACTIVE","SUSPENDED","BLACKLISTED").forEach { status ->
                                         TextButton(enabled = !busy && selectedStatus != status, onClick = {
-                                            if (status == "BLACKLISTED") confirmDeleteParent = "BLACKLIST:$parentId"
+                                            if (status == "BLACKLISTED") { pendingParentNote = accessNote; confirmDeleteParent = "BLACKLIST:$parentId" }
                                             else scope.launch {
                                                 busy = true
                                                 runCatching {
@@ -533,7 +534,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                         val selectedAccount = (0 until parentAccounts.length()).mapNotNull { parentAccounts.optJSONObject(it) }
                                             .firstOrNull { it.optString("parentDeviceId") == target }
                                         val features = selectedAccount?.optJSONArray("enabledFeatures") ?: JSONArray()
-                                        api.updateParentAccess(target, "BLACKLISTED", features, note = accessNote, confirmed = true,
+                                        api.updateParentAccess(target, "BLACKLISTED", features, note = pendingParentNote, confirmed = true,
                                             displayName = selectedAccount?.optString("displayName"))
                                         parentAccounts = api.parentAccessAccounts()
                                         auditRows = api.parentAccessAudit()
