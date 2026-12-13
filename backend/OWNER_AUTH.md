@@ -15,7 +15,7 @@ Requires JDK 17+, PostgreSQL 14+, and the schema migrations under `db/migration`
 
 ### Provisioning the initial Owner password set
 
-Migration `V003__seed_initial_owner_password_hashes.sql` seeds the three requested initial credentials as BCrypt cost-12 hashes directly into the backend Owner password table. No plaintext password is stored in the APK or Kotlin source. These credentials were publicly disclosed, so rotate them from the private Owner Dashboard after initial access. The password-change endpoint replaces all active hashes and revokes all Owner sessions. For a fresh production deployment, replace the initial hash migration with hashes generated for new private passwords.
+Migration `V003__seed_initial_owner_password_hashes.sql` contains legacy BCrypt hashes only. Migration `V016__retire_legacy_owner_passwords.sql` deactivates those disclosed legacy hashes and revokes existing sessions. A fresh deployment must set `OWNER_PASSWORD_HASHES` in the hosting provider's secret manager before the first Owner login; `initializeOwnerAuthentication()` inserts those configured BCrypt hashes only when no active Owner password exists. Never add a plaintext password or a new password hash to source control. The private dashboard can then manage up to ten active passwords.
 
 Optional `OWNER_USER_ID` enables the second login field. If it is blank, leave User ID empty; password-only login remains supported.
 
