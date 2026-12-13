@@ -156,17 +156,31 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                     Text("Owner password #${index + 1}", style = MaterialTheme.typography.titleMedium)
                                     Text("Added: ${row.optString("createdAt")}", style = MaterialTheme.typography.bodySmall)
                                 }
-                                TextButton(enabled = !busy && ownerPasswords.length() > 1 && passwordCurrent.isNotBlank(), onClick = {
-                                    scope.launch {
-                                        busy = true
-                                        runCatching {
-                                            api.removeOwnerPassword(row.optLong("id"), passwordCurrent)
-                                            ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
-                                            message = "Selected password removed."
-                                        }.onFailure { message = it.message ?: "Could not remove password" }
-                                        busy = false
-                                    }
-                                }) { Text("Remove") }
+                                Column {
+                                    TextButton(enabled = !busy && passwordCurrent.isNotBlank() && passwordNew.length in 12..128, onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                api.replaceOwnerPassword(row.optLong("id"), passwordCurrent, passwordNew)
+                                                ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
+                                                passwordNew = ""
+                                                message = "Selected Owner password updated."
+                                            }.onFailure { message = it.message ?: "Could not update password" }
+                                            busy = false
+                                        }
+                                    }) { Text("Edit") }
+                                    TextButton(enabled = !busy && ownerPasswords.length() > 1 && passwordCurrent.isNotBlank(), onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                api.removeOwnerPassword(row.optLong("id"), passwordCurrent)
+                                                ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
+                                                message = "Selected password removed."
+                                            }.onFailure { message = it.message ?: "Could not remove password" }
+                                            busy = false
+                                        }
+                                    }) { Text("Remove") }
+                                }
                             }
                         }
                     }
