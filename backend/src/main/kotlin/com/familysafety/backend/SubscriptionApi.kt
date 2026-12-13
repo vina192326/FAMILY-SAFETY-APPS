@@ -117,6 +117,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
             call.respond(mapOf("id" to planId.toString(), "status" to "UPDATED", "active" to req.active))
         }
         post("/parent/lifetime-requests") {
+            return@post call.familyFail("PAID_PLAN_REQUIRED", HttpStatusCode.Forbidden)
             val parentId = call.deviceId("PARENT") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             if (!parentFeatureAllowed(parentId, "PAIRING") || !parentFeatureAllowed(parentId, "PLANS_PAYMENTS"))
                 return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
@@ -168,6 +169,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
         }
 
         post("/private/lifetime-requests/{requestId}/approve") {
+            return@post call.familyFail("LIFETIME_PARENT_PERMITS_DISABLED", HttpStatusCode.Forbidden)
             if (!ownerSessionValid(call)) return@post call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
             val requestId = call.parameters["requestId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@post call.familyFail("REQUEST_ID_INVALID")
@@ -251,6 +253,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
         }
 
         post("/private/free-access-grants") {
+            return@post call.familyFail("PAID_PLAN_REQUIRED", HttpStatusCode.Forbidden)
             if (!ownerSessionValid(call)) return@post call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
             val req = runCatching { call.receive<OwnerFreeAccessRequest>() }.getOrNull()
                 ?: return@post call.familyFail("FREE_ACCESS_REQUEST_INVALID")
