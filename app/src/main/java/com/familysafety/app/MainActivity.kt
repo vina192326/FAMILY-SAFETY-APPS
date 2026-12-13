@@ -611,10 +611,10 @@ Renewal: ${permit.optString("renewalLabel")}""")
             "Pair Device" -> {
                 item { Text("Enter the 6-digit OTP shown in the Kids app. Plans are shown only after server verification.", color = Muted) }
                 item { OutlinedTextField(otp, { otp = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(), label = { Text("Kids OTP") }, singleLine = true) }
-                item { Button(onClick = { scope.launch { loading = true; runCatching { val result = api.validatePairingOtp(otp); pairingSessionId = result.getString("pairingSessionId"); onSelectedDevice(result.getString("kidsDeviceId")); planList = api.plans(pairingSessionId); activePage = "Select Plan"; message = "Code verified. Select a plan for this Kids installation." }.onFailure { message = it.message ?: "Pairing verification failed" }; loading = false } }, enabled = otp.length == 6 && !loading) { Text(if (loading) "Verifying…" else "Verify OTP") } }
+                item { Button(onClick = { scope.launch { loading = true; runCatching { val result = api.validatePairingOtp(otp); pairingSessionId = result.getString("pairingSessionId"); onSelectedDevice(result.getString("kidsDeviceId")); planList = api.plans(pairingSessionId); activePage = "Select Plan"; message = "Code verified. Select a plan for this Parent–Kids link." }.onFailure { message = it.message ?: "Pairing verification failed" }; loading = false } }, enabled = otp.length == 6 && !loading) { Text(if (loading) "Verifying…" else "Verify OTP") } }
             }
             "Select Plan" -> {
-                item { Text("Choose one plan for this Kids installation. The server controls price, duration and eligibility.", color = Muted) }
+                item { Text("Choose a plan for this Parent–Kids link. Each different Parent–Kids pair needs its own Permit and verified payment. Kids Mode remains free.", color = Muted) }
                 items((0 until planList.length()).toList()) { i ->
                     val plan = planList.optJSONObject(i) ?: JSONObject()
                     val id = plan.optString("id")
