@@ -51,6 +51,16 @@ data class OwnerPasswordAddRequest(val currentPassword: String, val newPassword:
 data class OwnerPasswordRemoveRequest(val currentPassword: String)
 
 @kotlinx.serialization.Serializable
+data class OwnerPasswordSummary(val id: Long, val createdAt: String)
+
+@kotlinx.serialization.Serializable
+data class OwnerPasswordListResponse(
+    val passwords: List<OwnerPasswordSummary>,
+    val activeCount: Int,
+    val maxPasswords: Int
+)
+
+@kotlinx.serialization.Serializable
 data class OwnerError(val message: String)
 
 private const val OWNER_GENERIC_ERROR = "Invalid User ID or Password."
@@ -207,14 +217,14 @@ fun Route.ownerAuthenticationRoutes() {
                 connection.prepareStatement("SELECT id,created_at FROM owner_passwords WHERE active=true ORDER BY id")
                     .use { statement -> statement.executeQuery().use { result ->
                         buildList {
-                            while (result.next()) add(mapOf(
-                                "id" to result.getLong("id"),
-                                "createdAt" to result.getObject("created_at").toString()
+                            while (result.next()) add(OwnerPasswordSummary(
+                                result.getLong("id"),
+                                result.getObject("created_at").toString()
                             ))
                         }
                     } }
             }
-            call.respond(mapOf("passwords" to rows, "activeCount" to rows.size, "maxPasswords" to 10))
+            call.respond(OwnerPasswordListResponse(rows, rows.size, 10))
         }
 
         post("/passwords") {
