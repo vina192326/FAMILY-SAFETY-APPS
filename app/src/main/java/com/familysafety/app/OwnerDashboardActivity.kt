@@ -366,7 +366,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                             busy = false
                                         }
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Temporary Disable") }
-                                Text("Individual feature access", style = MaterialTheme.typography.titleSmall)
+                                Text("Individual feature access — ${selected.size} / 20 enabled", style = MaterialTheme.typography.titleSmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(enabled = !busy, onClick = { selected.clear(); selected.addAll(featureKeys) }) { Text("Allow All Features") }
                                     TextButton(enabled = !busy, onClick = { selected.clear() }) { Text("Disable All Features") }
@@ -497,29 +497,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 }
                             }) { Text("Confirm Remove") } },
                             dismissButton = { TextButton(onClick = { confirmRemoveKids = "" }) { Text("Cancel") } })
-                    } }
-                    item { if (confirmDeleteParent.startsWith("BLOCK:")) {
-                        val target = confirmDeleteParent.removePrefix("BLOCK:")
-                        AlertDialog(onDismissRequest = { confirmDeleteParent = "" },
-                            title = { Text("Confirm Parent block") },
-                            text = { Text("Block this Parent account? The account will lose access until Owner restores it.") },
-                            confirmButton = { TextButton(onClick = {
-                                confirmDeleteParent = ""
-                                scope.launch {
-                                    busy = true
-                                    runCatching {
-                                        val selectedAccount = (0 until parentAccounts.length()).mapNotNull { parentAccounts.optJSONObject(it) }
-                                            .firstOrNull { it.optString("parentDeviceId") == target }
-                                        val features = selectedAccount?.optJSONArray("enabledFeatures") ?: JSONArray()
-                                        api.updateParentAccess(target, "BLOCKED", features, confirmed = true, displayName = selectedAccount?.optString("displayName"))
-                                        parentAccounts = api.parentAccessAccounts()
-                                        auditRows = api.parentAccessAudit()
-                                        message = "Parent account blocked."
-                                    }.onFailure { message = it.message ?: "Block failed" }
-                                    busy = false
-                                }
-                            }) { Text("Confirm Block") } },
-                            dismissButton = { TextButton(onClick = { confirmDeleteParent = "" }) { Text("Cancel") } })
                     } }
                     item { if (confirmDeleteParent.startsWith("BLACKLIST:")) {
                         val target = confirmDeleteParent.removePrefix("BLACKLIST:")
