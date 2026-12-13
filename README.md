@@ -24,7 +24,7 @@ The backend foundation in `backend/` includes:
 
 The single Android app module in `app/` now contains separate Parent and Kids screens. Parent mode has no-login device bootstrap, encrypted token storage, linked-device/history APIs, OTP validation → plan catalogue → Razorpay order creation, 24h/7d retention, PDF preference, Kids live telemetry viewer with 15-second polling and Maps deep link, 20-key permission status viewer, and PDF save/share. Kids mode has its own encrypted device token, six-digit OTP generation, one-button 20-step permission/capability wizard, Kids permission snapshot upload, manual sync, and explicit visible foreground live-location sharing that submits telemetry and LOCATION history; optional APP_USAGE history is sent only with Usage Access. Parent remains a viewer/controller; Kids is the data source.
 
-## Parent Mode — remaining work
+Owner-only Parent account access policy: [20 per-Parent feature switches, suspension, blacklist and delete behavior](docs/OWNER_PARENT_ACCESS_CONTROL.md).\n\n## Parent Mode — remaining work
 
 See [Parent Mode implementation status](docs/PARENT_MODE_IMPLEMENTATION_STATUS.md) for the detailed screen/control checklist. Major outstanding items include:
 - Exact Stitch UI parity and full Child Profile CRUD.
