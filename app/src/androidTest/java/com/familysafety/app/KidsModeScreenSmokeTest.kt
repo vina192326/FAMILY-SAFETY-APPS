@@ -14,6 +14,7 @@ class KidsModeScreenSmokeTest {
     @Test
     fun kidsConsentSafetyAndPermissionSectionsRender() {
         composeRule.onNodeWithText("Your device. Your permissions.").assertIsDisplayed()
+        composeRule.onNodeWithText("Connected Parent devices").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Safety Check-In").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("20-step permission setup").performScrollTo().assertIsDisplayed()
     }

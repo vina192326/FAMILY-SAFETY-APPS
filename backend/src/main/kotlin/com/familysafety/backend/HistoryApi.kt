@@ -179,6 +179,8 @@ fun Route.historyApiRoutes() {
         get("/parent/history") {
             val parentId = call.deviceId("PARENT")
                 ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "DEVICE_ACTIVITY_HISTORY"))
+                return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val kidsId = call.request.queryParameters["kidsDeviceId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.familyFail("KIDS_DEVICE_ID_REQUIRED")
             val records = runCatching {
@@ -239,6 +241,8 @@ fun Route.historyApiRoutes() {
         delete("/parent/history/{recordId}") {
             val parentId = call.deviceId("PARENT")
                 ?: return@delete call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
+            if (!parentFeatureAllowed(parentId, "DEVICE_ACTIVITY_HISTORY"))
+                return@delete call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val id = call.parameters["recordId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@delete call.familyFail("HISTORY_ID_INVALID")
             val deleted = familyDb.connection.use { c ->

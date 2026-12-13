@@ -472,6 +472,9 @@ private fun KidsModeScreen(api: KidsApi) {
     var lastSosId by remember { mutableStateOf("") }
     var lastSosQueued by remember { mutableStateOf(false) }
     var latestSafetyEvents by remember { mutableStateOf(JSONArray()) }
+    var linkedParents by remember { mutableStateOf(JSONArray()) }
+    var parentToRemove by remember { mutableStateOf("") }
+    var linksBusy by remember { mutableStateOf(false) }
 
     val runtimeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val granted = result.values.any { it }
@@ -505,6 +508,7 @@ private fun KidsModeScreen(api: KidsApi) {
                 error = "Server is offline. Existing local pairing information has not been cleared."
             }
         }
+        runCatching { linkedParents = api.linkedParentDevices() }
         ready = true
         runCatching { api.uploadPermissions(permissionSnapshot(context)) }.onFailure { error = it.message }
     }
@@ -553,6 +557,45 @@ private fun KidsModeScreen(api: KidsApi) {
                                     busy = false
                                 }
                             }) { Text("Refresh Parent link") }
+                        }
+                    }
+                }
+                item {
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Connected Parent devices", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("Every Parent link is listed separately. You can disconnect one Parent without removing other Parent links.")
+                            if (linkedParents.length() == 0) {
+                                Text("No Parent device links are currently available. Refresh when this device is online.")
+                            } else {
+                                for (index in 0 until linkedParents.length()) {
+                                    val parent = linkedParents.optJSONObject(index) ?: JSONObject()
+                                    val parentId = parent.optString("deviceId")
+                                    val status = parent.optString("linkStatus", "UNKNOWN")
+                                    Text("Parent device: $parentId", fontWeight = FontWeight.SemiBold)
+                                    Text("Status: $status • ${if (parent.optBoolean("online")) "Online" else "Offline"}")
+                                    Text("Last seen: ${parent.optString("lastSeenAt", "Unknown")}", fontSize = 11.sp)
+                                    if (status == "ACTIVE") {
+                                        OutlinedButton(
+                                            enabled = ready && !linksBusy && parentId.isNotBlank(),
+                                            onClick = { parentToRemove = parentId },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("Disconnect this Parent") }
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                enabled = ready && !linksBusy,
+                                onClick = {
+                                    scope.launch {
+                                        linksBusy = true
+                                        runCatching { linkedParents = api.linkedParentDevices() }
+                                            .onFailure { error = it.message }
+                                        linksBusy = false
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (linksBusy) "Refreshing…" else "Refresh Parent devices") }
                         }
                     }
                 }
@@ -715,6 +758,40 @@ private fun KidsModeScreen(api: KidsApi) {
                 if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error) }
             }
         }
+    }
+    if (parentToRemove.isNotBlank()) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { if (!linksBusy) parentToRemove = "" },
+            title = { Text("Disconnect this Parent?") },
+            text = { Text("This revokes only this Parent device's link and Permit. Other linked Parent devices remain connected. The disconnected Parent will no longer receive new data from this Kids device.") },
+            confirmButton = {
+                Button(enabled = !linksBusy, onClick = {
+                    val selectedParent = parentToRemove
+                    parentToRemove = ""
+                    scope.launch {
+                        linksBusy = true
+                        runCatching {
+                            api.disconnectParentDevice(selectedParent)
+                            linkedParents = api.linkedParentDevices()
+                            val activeRemaining = (0 until linkedParents.length()).count {
+                                linkedParents.optJSONObject(it)?.optString("linkStatus") == "ACTIVE"
+                            }
+                            isPaired = activeRemaining > 0
+                            pairingStatus = if (isPaired) "Paired — ${activeRemaining} Parent device(s) linked"
+                                else "No active Parent links — generate a new pairing code"
+                            if (!isPaired) {
+                                otp = api.rotateOtp().optString("pairingOtp")
+                            }
+                            message = "Selected Parent device disconnected. Other Parent links were not changed."
+                        }.onFailure { error = it.message ?: "Could not disconnect this Parent" }
+                        linksBusy = false
+                    }
+                }) { Text("Disconnect") }
+            },
+            dismissButton = {
+                OutlinedButton(enabled = !linksBusy, onClick = { parentToRemove = "" }) { Text("Cancel") }
+            }
+        )
     }
     if (sosConfirm) {
         androidx.compose.material3.AlertDialog(

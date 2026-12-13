@@ -41,7 +41,6 @@ class OwnerDashboardActivity : ComponentActivity() {
 private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Unit, onQrDataChange: (String) -> Unit) {
     var loggedIn by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
-    var userId by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var editingPlanId by remember { mutableStateOf<String?>(null) }
@@ -56,6 +55,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var kidsDeviceRows by remember { mutableStateOf(JSONArray()) }
     var confirmRemoveKids by remember { mutableStateOf("") }
     var confirmDeleteParent by remember { mutableStateOf("") }
+    var pendingParentNote by remember { mutableStateOf("") }
     var freeParentId by remember { mutableStateOf("") }
     var freeKidsId by remember { mutableStateOf("") }
     var freeDurationValue by remember { mutableStateOf("1") }
@@ -64,6 +64,9 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var extendDurationValue by remember { mutableStateOf("1") }
     var extendDurationUnit by remember { mutableStateOf("DAYS") }
     var plans by remember { mutableStateOf(JSONArray()) }
+    var ownerPasswords by remember { mutableStateOf(JSONArray()) }
+    var passwordCurrent by remember { mutableStateOf("") }
+    var passwordNew by remember { mutableStateOf("") }
     var whatsapp by remember { mutableStateOf("") }
     var paymentMethod by remember { mutableStateOf("UPI") }
     var paymentLabel by remember { mutableStateOf("Payment") }
@@ -87,7 +90,8 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                 parentAccounts = api.parentAccessAccounts()
                 auditRows = api.parentAccessAudit()
                 plans = api.plans()
-                whatsapp = api.supportNumber().ifBlank { "7091523681" }
+                ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
+                whatsapp = api.supportNumber()
                 submissions = api.paymentSubmissions()
                 val settings = api.paymentReceiving()
                 paymentMethod = settings.optString("methodType", "UPI")
@@ -108,24 +112,78 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     MaterialTheme {
         Scaffold { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { Text("Owner Console", style = MaterialTheme.typography.titleLarge) }
                 if (!loggedIn) {
-                    item { Text("Secure Owner access", style = MaterialTheme.typography.titleLarge) }
-                    item { OutlinedTextField(userId, { userId = it }, Modifier.fillMaxWidth(), label = { Text("Owner ID (if configured)") }, singleLine = true) }
-                    item { OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Owner password") },
+                    item { OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)) }
                     item {
                         Button(enabled = password.isNotBlank() && !busy, onClick = {
                             scope.launch {
                                 busy = true
-                                runCatching { api.login(password, userId); loggedIn = true; password = ""; refresh() }
+                                runCatching { api.login(password); loggedIn = true; password = ""; refresh() }
                                     .onFailure { message = it.message ?: "Owner authentication failed" }
                                 busy = false
                             }
-                        }) { Text(if (busy) "Signing in…" else "Sign in") }
+                        }) { Text(if (busy) "Please wait…" else "Continue") }
                     }
                 } else {
+                    item { Text("Owner password settings", style = MaterialTheme.typography.titleLarge) }
+                    item { Text("Active passwords: ${ownerPasswords.length()} / 10. Passwords are stored as secure hashes; they cannot be viewed after saving.", style = MaterialTheme.typography.bodySmall) }
+                    item { OutlinedTextField(passwordCurrent, { passwordCurrent = it }, Modifier.fillMaxWidth(), label = { Text("An existing Owner password (confirmation)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)) }
+                    item { OutlinedTextField(passwordNew, { passwordNew = it }, Modifier.fillMaxWidth(), label = { Text("Add a new password (12–128 characters)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)) }
+                    item {
+                        Button(enabled = !busy && passwordCurrent.isNotBlank() && passwordNew.length in 12..128 && ownerPasswords.length() < 10, onClick = {
+                            scope.launch {
+                                busy = true
+                                runCatching {
+                                    api.addOwnerPassword(passwordCurrent, passwordNew)
+                                    ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
+                                    passwordNew = ""
+                                    message = "Additional Owner password saved and verified."
+                                }.onFailure { message = it.message ?: "Could not add Owner password" }
+                                busy = false
+                            }
+                        }) { Text("Add password") }
+                    }
+                    items((0 until ownerPasswords.length()).toList()) { index ->
+                        val row = ownerPasswords.optJSONObject(index) ?: org.json.JSONObject()
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Owner password #${index + 1}", style = MaterialTheme.typography.titleMedium)
+                                    Text("Added: ${row.optString("createdAt")}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Column {
+                                    TextButton(enabled = !busy && passwordCurrent.isNotBlank() && passwordNew.length in 12..128, onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                api.replaceOwnerPassword(row.optLong("id"), passwordCurrent, passwordNew)
+                                                ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
+                                                passwordNew = ""
+                                                message = "Selected Owner password updated."
+                                            }.onFailure { message = it.message ?: "Could not update password" }
+                                            busy = false
+                                        }
+                                    }) { Text("Edit") }
+                                    TextButton(enabled = !busy && ownerPasswords.length() > 1 && passwordCurrent.isNotBlank(), onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                api.removeOwnerPassword(row.optLong("id"), passwordCurrent)
+                                                ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
+                                                message = "Selected password removed."
+                                            }.onFailure { message = it.message ?: "Could not remove password" }
+                                            busy = false
+                                        }
+                                    }) { Text("Remove") }
+                                }
+                            }
+                        }
+                    }
+                    item { Text("Parent access policy: FREE • UNLIMITED • LIFETIME", style = MaterialTheme.typography.titleMedium) }
+                    item { Text("Parent Mode remains free permanently. This does not waive any separate Kids-device consent or device permission requirements.", style = MaterialTheme.typography.bodySmall) }
+                    item { Divider() }
                     item { Text("Subscription plans", style = MaterialTheme.typography.titleLarge) }
                     item { OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Plan name") }) }
                     item { OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' }.take(10) }, Modifier.fillMaxWidth(), label = { Text("Price (INR)") }) }
@@ -199,7 +257,12 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         val account = parentAccounts.optJSONObject(index) ?: org.json.JSONObject()
                         val parentId = account.optString("parentDeviceId")
                         val currentFeatures = account.optJSONArray("enabledFeatures") ?: JSONArray()
-                        val featureKeys = listOf("PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS","SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT","BACKGROUND_SYNC","DEVICE_REPORTS","DEVICE_ACTIVITY_HISTORY")
+                        val featureKeys = listOf(
+                            "PAIRING","PLANS_PAYMENTS","LIVE_LOCATION","LOCATION_HISTORY","APP_USAGE","DEVICE_STATUS",
+                            "SAFETY_ALERTS","DEVICE_MANAGEMENT","SUPPORT","MULTI_DEVICE_LINKING","MULTIPLE_KIDS_MANAGEMENT",
+                            "BACKGROUND_SYNC","DEVICE_REPORTS","DEVICE_ACTIVITY_HISTORY","PERMISSION_CENTER",
+                            "FAMILY_DATA_DASHBOARD","SAFE_PLACES_GEOFENCE","ROUTINES_SCREEN_TIME","DATA_EXPORT","GUARDIAN_MANAGEMENT"
+                        )
                         val featureLabels = mapOf(
                             "PAIRING" to "Parent / Kids Pairing",
                             "PLANS_PAYMENTS" to "Plans & Payments",
@@ -214,7 +277,13 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             "MULTIPLE_KIDS_MANAGEMENT" to "Multiple Kids Management",
                             "BACKGROUND_SYNC" to "Background Synchronization",
                             "DEVICE_REPORTS" to "Device Reports",
-                            "DEVICE_ACTIVITY_HISTORY" to "Device Activity History"
+                            "DEVICE_ACTIVITY_HISTORY" to "Device Activity History",
+                            "PERMISSION_CENTER" to "20-Item Permission Centre",
+                            "FAMILY_DATA_DASHBOARD" to "Family Data Dashboard",
+                            "SAFE_PLACES_GEOFENCE" to "Safe Places & Geofence",
+                            "ROUTINES_SCREEN_TIME" to "Routines & Screen Time",
+                            "DATA_EXPORT" to "Data Export / Downloads",
+                            "GUARDIAN_MANAGEMENT" to "Guardian / Family Management"
                         )
                         val selected = remember(parentId, currentFeatures.toString()) {
                             mutableStateListOf<String>().apply {
@@ -239,20 +308,23 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                     Text("Kids: ${kid.optString("kidsDeviceId")} • Device: ${kid.optString("deviceStatus")} • Permit: ${kid.optString("permitStatus")} • ${kid.optString("planName")} • ${kid.optString("expiresAt")}", style = MaterialTheme.typography.bodySmall)
                                 }
                                 var editedDisplayName by remember(parentId) { mutableStateOf(account.optString("displayName")) }
+                                var accessNote by remember(parentId) { mutableStateOf(account.optString("note")) }
                                 var temporaryDisableHours by remember(parentId) { mutableStateOf("24") }
                                 Text("Account status: $selectedStatus", style = MaterialTheme.typography.labelLarge)
                                 if (account.optString("suspendedUntil").isNotBlank())
                                     Text("Temporary disable until: ${account.optString("suspendedUntil")}", style = MaterialTheme.typography.bodySmall)
                                 OutlinedTextField(editedDisplayName, { editedDisplayName = it.take(100) },
                                     modifier = Modifier.fillMaxWidth(), label = { Text("Edit account display name") }, singleLine = true)
+                                OutlinedTextField(accessNote, { accessNote = it.take(240) },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("Owner note / reason (max 240 characters)") }, minLines = 2)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("ACTIVE","SUSPENDED","BLOCKED").forEach { status ->
+                                    listOf("ACTIVE","SUSPENDED","BLACKLISTED").forEach { status ->
                                         TextButton(enabled = !busy && selectedStatus != status, onClick = {
-                                            if (status == "BLOCKED") confirmDeleteParent = "BLOCK:$parentId"
+                                            if (status == "BLACKLISTED") { pendingParentNote = accessNote; confirmDeleteParent = "BLACKLIST:$parentId" }
                                             else scope.launch {
                                                 busy = true
                                                 runCatching {
-                                                    api.updateParentAccess(parentId, status, JSONArray(selected.toList()), displayName = editedDisplayName)
+                                                    api.updateParentAccess(parentId, status, JSONArray(selected.toList()), note = accessNote, displayName = editedDisplayName)
                                                     selectedStatus = status
                                                     parentAccounts = api.parentAccessAccounts()
                                                     auditRows = api.parentAccessAudit()
@@ -260,13 +332,13 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                                 }.onFailure { message = it.message ?: "Account status update failed" }
                                                 busy = false
                                             }
-                                        }) { Text(status) }
+                                        }) { Text(if (status == "BLACKLISTED") "Blacklist" else status) }
                                     }
                                     TextButton(enabled = !busy && selectedStatus != "ACTIVE", onClick = {
                                         scope.launch {
                                             busy = true
                                             runCatching {
-                                                api.updateParentAccess(parentId, "ACTIVE", JSONArray(selected.toList()), displayName = editedDisplayName)
+                                                api.updateParentAccess(parentId, "ACTIVE", JSONArray(selected.toList()), note = accessNote, displayName = editedDisplayName)
                                                 selectedStatus = "ACTIVE"
                                                 parentAccounts = api.parentAccessAccounts()
                                                 auditRows = api.parentAccessAudit()
@@ -284,7 +356,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                             busy = true
                                             runCatching {
                                                 api.updateParentAccess(parentId, "SUSPENDED", JSONArray(selected.toList()),
-                                                    displayName = editedDisplayName,
+                                                    note = accessNote, displayName = editedDisplayName,
                                                     temporaryDisableMinutes = temporaryDisableHours.toInt() * 60)
                                                 selectedStatus = "SUSPENDED"
                                                 parentAccounts = api.parentAccessAccounts()
@@ -294,7 +366,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                             busy = false
                                         }
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Temporary Disable") }
-                                Text("Individual feature access", style = MaterialTheme.typography.titleSmall)
+                                Text("Individual feature access — ${selected.size} / 20 enabled", style = MaterialTheme.typography.titleSmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(enabled = !busy, onClick = { selected.clear(); selected.addAll(featureKeys) }) { Text("Allow All Features") }
                                     TextButton(enabled = !busy, onClick = { selected.clear() }) { Text("Disable All Features") }
@@ -314,7 +386,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                     scope.launch {
                                         busy = true
                                         runCatching {
-                                            api.updateParentAccess(parentId, selectedStatus, JSONArray(selected.toList()), displayName = editedDisplayName)
+                                            api.updateParentAccess(parentId, selectedStatus, JSONArray(selected.toList()), note = accessNote, displayName = editedDisplayName)
                                             parentAccounts = api.parentAccessAccounts()
                                             auditRows = api.parentAccessAudit()
                                             message = "Individual features saved for this Parent account."
@@ -322,7 +394,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                         busy = false
                                     }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Save Individual Feature Settings") }
-                                OutlinedButton(enabled = !busy, onClick = { confirmDeleteParent = "DELETE:$parentId" }, modifier = Modifier.fillMaxWidth()) { Text("Confirm & Delete Parent Account") }
+                                OutlinedButton(enabled = !busy, onClick = { pendingParentNote = accessNote; confirmDeleteParent = "DELETE:$parentId" }, modifier = Modifier.fillMaxWidth()) { Text("Delete access & revoke all Parent permits") }
                                 OutlinedButton(enabled = !busy, onClick = {
                                     scope.launch {
                                         busy = true
@@ -426,11 +498,11 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             }) { Text("Confirm Remove") } },
                             dismissButton = { TextButton(onClick = { confirmRemoveKids = "" }) { Text("Cancel") } })
                     } }
-                    item { if (confirmDeleteParent.startsWith("BLOCK:")) {
-                        val target = confirmDeleteParent.removePrefix("BLOCK:")
+                    item { if (confirmDeleteParent.startsWith("BLACKLIST:")) {
+                        val target = confirmDeleteParent.removePrefix("BLACKLIST:")
                         AlertDialog(onDismissRequest = { confirmDeleteParent = "" },
-                            title = { Text("Confirm Parent block") },
-                            text = { Text("Block this Parent account? The account will lose access until Owner restores it.") },
+                            title = { Text("Blacklist this Parent?") },
+                            text = { Text("This permanently blocks this Parent account until the Owner explicitly restores it. Linked Kids access through this Parent will be blocked. The Owner note will be recorded in the audit log.") },
                             confirmButton = { TextButton(onClick = {
                                 confirmDeleteParent = ""
                                 scope.launch {
@@ -439,34 +511,35 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                         val selectedAccount = (0 until parentAccounts.length()).mapNotNull { parentAccounts.optJSONObject(it) }
                                             .firstOrNull { it.optString("parentDeviceId") == target }
                                         val features = selectedAccount?.optJSONArray("enabledFeatures") ?: JSONArray()
-                                        api.updateParentAccess(target, "BLOCKED", features, confirmed = true, displayName = selectedAccount?.optString("displayName"))
+                                        api.updateParentAccess(target, "BLACKLISTED", features, note = pendingParentNote, confirmed = true,
+                                            displayName = selectedAccount?.optString("displayName"))
                                         parentAccounts = api.parentAccessAccounts()
                                         auditRows = api.parentAccessAudit()
-                                        message = "Parent account blocked."
-                                    }.onFailure { message = it.message ?: "Block failed" }
+                                        message = "Parent added to blacklist."
+                                    }.onFailure { message = it.message ?: "Blacklist action failed" }
                                     busy = false
                                 }
-                            }) { Text("Confirm Block") } },
+                            }) { Text("Confirm Blacklist") } },
                             dismissButton = { TextButton(onClick = { confirmDeleteParent = "" }) { Text("Cancel") } })
                     } }
                     item { if (confirmDeleteParent.startsWith("DELETE:")) {
                         val target = confirmDeleteParent.removePrefix("DELETE:")
                         AlertDialog(onDismissRequest = { confirmDeleteParent = "" },
-                            title = { Text("Permanently delete Parent access?") },
-                            text = { Text("This disables Parent login and revokes all linked device permits. Owner can restore the account later, but Kids devices must be paired and permitted again.") },
+                            title = { Text("Delete Parent access and revoke permits?") },
+                            text = { Text("This soft-deletes the Parent access record, revokes all linked permits and keeps a minimal audit record. The Parent loses access; restoration, if needed, requires an explicit Owner action and new pairing/permits.") },
                             confirmButton = { TextButton(onClick = {
                                 confirmDeleteParent = ""
                                 scope.launch {
                                     busy = true
                                     runCatching {
-                                        api.deleteParentAccess(target)
+                                        api.updateParentAccess(target, "DELETED", JSONArray(), note = pendingParentNote, confirmed = true)
                                         parentAccounts = api.parentAccessAccounts()
                                         auditRows = api.parentAccessAudit()
                                         message = "Parent account access deleted and revoked."
                                     }.onFailure { message = it.message ?: "Delete failed" }
                                     busy = false
                                 }
-                            }) { Text("Delete permanently") } },
+                            }) { Text("Confirm delete access") } },
                             dismissButton = { TextButton(onClick = { confirmDeleteParent = "" }) { Text("Cancel") } })
                     } }
                     item { Text("Owner Action History", style = MaterialTheme.typography.titleMedium) }

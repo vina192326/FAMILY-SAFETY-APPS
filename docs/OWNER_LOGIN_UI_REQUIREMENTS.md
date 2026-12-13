@@ -24,6 +24,7 @@
 - Provision fresh BCrypt hashes outside the repository in deployment secret OWNER_PASSWORD_HASHES.
 - The backend imports hashes only when the Owner password table is empty.
 - Password change is Owner-session-only, requires current password and a new password of at least 12 characters, and revokes all Owner sessions.
+- The private dashboard may maintain up to 10 distinct active Owner passwords. Each can be added, individually replaced, or retired after confirmation with an existing active password; at least one active password must remain. Passwords are never displayed after saving.
 - Owner session expiry and rate limits remain enforced server-side.
 
 ## Acceptance tests

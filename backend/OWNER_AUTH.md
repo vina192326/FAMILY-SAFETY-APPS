@@ -10,11 +10,12 @@ Requires JDK 17+, PostgreSQL 14+, and the schema migrations under `db/migration`
 - Every failed credential combination returns exactly `Invalid User ID or Password.` with HTTP 401. The API does not distinguish which field failed.
 - Successful authentication returns a 20-minute bearer session. Only its SHA-256 hash is stored in PostgreSQL.
 - `POST /v1/private/password` requires the Owner bearer session plus current and new passwords. It stores a BCrypt hash (cost 12), retires all previously active password hashes, and revokes all sessions so the Owner must sign in again.
+- The private Owner Dashboard also manages up to 10 independently valid passwords: `GET /v1/private/passwords` returns IDs/counts only; `POST /v1/private/passwords` adds one; `POST /v1/private/passwords/{id}/replace` replaces one; and `POST /v1/private/passwords/{id}/remove` retires one. Add/replace/remove require an existing password for confirmation. Passwords must be 12–128 characters, at least one active password must remain, and hashes/plaintext are never returned.
 - Login attempts are rate-limited per remote IP (8 attempts per 15 minutes) and audited in PostgreSQL.
 
 ### Provisioning the initial Owner password set
 
-Migration `V003__seed_initial_owner_password_hashes.sql` seeds the three requested initial credentials as BCrypt cost-12 hashes directly into the backend Owner password table. No plaintext password is stored in the APK or Kotlin source. These credentials were publicly disclosed, so rotate them from the private Owner Dashboard after initial access. The password-change endpoint replaces all active hashes and revokes all Owner sessions. For a fresh production deployment, replace the initial hash migration with hashes generated for new private passwords.
+Migration `V003__seed_initial_owner_password_hashes.sql` contains legacy BCrypt hashes only. Migration `V016__retire_legacy_owner_passwords.sql` deactivates those disclosed legacy hashes and revokes existing sessions. A fresh deployment must set `OWNER_PASSWORD_HASHES` in the hosting provider's secret manager before the first Owner login; `initializeOwnerAuthentication()` inserts those configured BCrypt hashes only when no active Owner password exists. Never add a plaintext password or a new password hash to source control. The private dashboard can then manage up to ten active passwords.
 
 Optional `OWNER_USER_ID` enables the second login field. If it is blank, leave User ID empty; password-only login remains supported.
 
