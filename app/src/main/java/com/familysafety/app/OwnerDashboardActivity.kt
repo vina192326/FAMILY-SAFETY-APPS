@@ -394,7 +394,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                         busy = false
                                     }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Save Individual Feature Settings") }
-                                OutlinedButton(enabled = !busy, onClick = { confirmDeleteParent = "DELETE:$parentId" }, modifier = Modifier.fillMaxWidth()) { Text("Delete access & revoke all Parent permits") }
+                                OutlinedButton(enabled = !busy, onClick = { pendingParentNote = accessNote; confirmDeleteParent = "DELETE:$parentId" }, modifier = Modifier.fillMaxWidth()) { Text("Delete access & revoke all Parent permits") }
                                 OutlinedButton(enabled = !busy, onClick = {
                                     scope.launch {
                                         busy = true
@@ -532,7 +532,7 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 scope.launch {
                                     busy = true
                                     runCatching {
-                                        api.deleteParentAccess(target)
+                                        api.updateParentAccess(target, "DELETED", JSONArray(), note = pendingParentNote, confirmed = true)
                                         parentAccounts = api.parentAccessAccounts()
                                         auditRows = api.parentAccessAudit()
                                         message = "Parent account access deleted and revoked."
