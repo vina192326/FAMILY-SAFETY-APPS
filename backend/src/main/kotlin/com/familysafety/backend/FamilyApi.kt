@@ -195,6 +195,28 @@ fun Route.familyApiRoutes() {
             if (!req.otp.matches(Regex("[0-9]{6}"))) return@post call.familyFail("PAIRING_OTP_INVALID", HttpStatusCode.Forbidden)
             val pepper = familyEnv("TOKEN_PEPPER")
             if (pepper.isBlank()) return@post call.familyFail("SERVER_SECURITY_CONFIGURATION_MISSING", HttpStatusCode.ServiceUnavailable)
+            val attemptAllowed = familyDb.connection.use { c ->
+                c.autoCommit = false
+                try {
+                    c.prepareStatement("SELECT id FROM app_devices WHERE id=? AND role='PARENT' FOR UPDATE").use { p ->
+                        p.setObject(1, parentId)
+                        p.executeQuery().use { if (!it.next()) { c.rollback(); return@use false } }
+                    }
+                    val count = c.prepareStatement("""SELECT count(*) FROM parent_pairing_otp_attempts
+                        WHERE parent_device_id=? AND attempted_at>now()-interval '15 minutes'""").use { p ->
+                        p.setObject(1, parentId)
+                        p.executeQuery().use { r -> r.next(); r.getInt(1) }
+                    }
+                    if (count >= 8) { c.rollback(); false } else {
+                        c.prepareStatement("INSERT INTO parent_pairing_otp_attempts(parent_device_id) VALUES(?)").use { p ->
+                            p.setObject(1, parentId); p.executeUpdate()
+                        }
+                        c.commit()
+                        true
+                    }
+                } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
+            }
+            if (!attemptAllowed) return@post call.familyFail("OTP_RATE_LIMITED", HttpStatusCode.TooManyRequests)
             val otpHash = familySha(req.otp + pepper)
             val session = familyDb.connection.use { c ->
                 c.autoCommit = false
