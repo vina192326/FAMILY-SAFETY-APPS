@@ -547,7 +547,7 @@ private fun KidsModeScreen(api: KidsApi) {
                             Text("Kids Device ID (share with Parent for paid linking)", fontWeight = FontWeight.Bold)
                             Text(if (kidsDeviceId.isBlank()) "Loading device ID…" else kidsDeviceId, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text("Kids OTP — Parent enters this code to verify this Kids device for a paid plan. Owner can also use a fresh OTP for a separately approved Free Permit.", fontWeight = FontWeight.Bold)
-                            Text(if (otp.isBlank()) "No free-access OTP generated." else otp, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                            Text(if (otp.isBlank()) "No Kids OTP generated." else otp, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                             if (expiry.isNotBlank()) Text("Expires: $expiry", fontSize = 11.sp)
                             OutlinedButton(enabled = ready && !busy, onClick = {
                                 scope.launch { busy = true; runCatching { val code = api.rotateOtp(); otp = code.optString("pairingOtp"); expiry = code.optString("expiresAt"); message = "One-time Kids OTP generated. Parent can verify it for paid linking, or Owner can use it for a free Permit. It expires in 10 minutes and works once." }.onFailure { error = it.message }; busy = false }
