@@ -91,6 +91,11 @@ class OwnerApi(context: Context) {
     suspend fun grantFreeAccess(parentDeviceId: String, otp: String, planId: String): JSONObject =
         JSONObject(request("/v1/private/free-access-grants", "POST",
             JSONObject().put("parentDeviceId", parentDeviceId).put("otp", otp).put("planId", planId)))
+    suspend fun kidsOtpExpirySettings(): JSONObject =
+        JSONObject(request("/v1/private/settings/kids-otp-expiry"))
+    suspend fun saveKidsOtpExpirySettings(enabled: Boolean, value: Int, unit: String): JSONObject =
+        JSONObject(request("/v1/private/settings/kids-otp-expiry", "POST",
+            JSONObject().put("expiryEnabled", enabled).put("durationValue", value).put("durationUnit", unit)))
     suspend fun revokeFreeAccess(permitId: String): JSONObject =
         JSONObject(request("/v1/private/free-access-grants/$permitId/revoke", "POST", JSONObject()))
     suspend fun activateFreeAccess(permitId: String): JSONObject =
