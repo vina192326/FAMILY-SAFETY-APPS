@@ -200,13 +200,6 @@ internal class KidsApi(private val context: Context) {
 
     suspend fun reconnect(): JSONObject = JSONObject(request("/v1/kids/reconnect", "POST", JSONObject()))
 
-    suspend fun pendingPairingRequests(): JSONArray = JSONArray(request("/v1/kids/pairing/requests"))
-
-    suspend fun approvePairingRequest(requestId: String): JSONObject =
-        JSONObject(request("/v1/kids/pairing/requests/$requestId/approve", "POST", JSONObject()))
-
-    suspend fun rejectPairingRequest(requestId: String): JSONObject =
-        JSONObject(request("/v1/kids/pairing/requests/$requestId/reject", "POST", JSONObject()))
 
     /** Lists every Parent installation authorized for this Kids device. */
     suspend fun linkedParentDevices(): JSONArray = JSONArray(request("/v1/kids/device-links"))
