@@ -58,8 +58,10 @@ private fun familyBasicAuth() = Base64.getEncoder().encodeToString("${familyEnv(
 @Serializable data class DeviceBootstrapRequest(val installFingerprint: String)
 @Serializable data class DeviceIdentityRefreshRequest(val installFingerprint: String)
 @Serializable data class DeviceBootstrapResponse(val deviceId: String, val deviceToken: String, val pairingOtp: String? = null, val otpExpiresAt: String? = null)
-@Serializable data class OtpResponse(val pairingOtp: String, val expiresAt: String)
+@Serializable data class OtpResponse(val pairingOtp: String, val expiresAt: String?)
+@Serializable data class KidsOtpExpirySettingsRequest(val expiryEnabled: Boolean, val durationValue: Int, val durationUnit: String)
 @Serializable data class PairingOtpRequest(val otp: String)
+@Serializable data class PairingRequestCreate(val kidsDeviceId: String)
 @Serializable data class PairingSessionResponse(val pairingSessionId: String, val expiresAt: String, val kidsDeviceId: String)
 @Serializable data class FamilyPlan(val id: String, val name: String, val amountPaise: Long, val currency: String, val durationValue: Int, val durationUnit: String, val historyDays: Int, val capabilities: List<String>)
 @Serializable data class CreateOrderRequest(val planId: String, val pairingSessionId: String)
@@ -165,82 +167,137 @@ fun Route.familyApiRoutes() {
             call.respond(rows)
         }
 
+        get("/private/settings/kids-otp-expiry") {
+            if (!ownerSessionValid(call)) return@get call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val settings = familyDb.connection.use { c ->
+                c.prepareStatement("SELECT expiry_enabled,duration_value,duration_unit FROM kids_otp_expiry_settings WHERE singleton=true").use { p ->
+                    p.executeQuery().use { r -> if (r.next()) Triple(r.getBoolean(1),r.getInt(2),r.getString(3)) else Triple(true,10,"MINUTES") }
+                }
+            }
+            call.respond(mapOf("expiryEnabled" to settings.first, "durationValue" to settings.second, "durationUnit" to settings.third))
+        }
+
+        post("/private/settings/kids-otp-expiry") {
+            if (!ownerSessionValid(call)) return@post call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val req = runCatching { call.receive<KidsOtpExpirySettingsRequest>() }.getOrNull()
+                ?: return@post call.familyFail("OTP_EXPIRY_SETTINGS_INVALID")
+            val unit = req.durationUnit.uppercase()
+            val valid = when (unit) {
+                "MINUTES" -> req.durationValue in 1..525600
+                "HOURS" -> req.durationValue in 1..8760
+                "DAYS" -> req.durationValue in 1..365
+                "MONTHS" -> req.durationValue in 1..12
+                else -> false
+            }
+            if (!valid) return@post call.familyFail("OTP_EXPIRY_SETTINGS_INVALID")
+            familyDb.connection.use { c ->
+                c.prepareStatement("""INSERT INTO kids_otp_expiry_settings(singleton,expiry_enabled,duration_value,duration_unit,updated_at)
+                    VALUES(TRUE,?,?,?,now()) ON CONFLICT(singleton) DO UPDATE SET
+                    expiry_enabled=EXCLUDED.expiry_enabled,duration_value=EXCLUDED.duration_value,
+                    duration_unit=EXCLUDED.duration_unit,updated_at=now()""").use { p ->
+                    p.setBoolean(1, req.expiryEnabled); p.setInt(2, req.durationValue); p.setString(3, unit); p.executeUpdate()
+                }
+            }
+            call.respond(mapOf("saved" to true, "expiryEnabled" to req.expiryEnabled, "durationValue" to req.durationValue, "durationUnit" to unit))
+        }
+
         post("/kids/pairing-otp/rotate") {
             val kidsId = call.deviceId("KIDS") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             val otp = familyOtp()
-            val expiry = Instant.now().plusSeconds(600)
-            familyDb.connection.use { c ->
+            val expiry = familyDb.connection.use { c ->
                 c.autoCommit = false
                 try {
+                    val config = c.prepareStatement("SELECT expiry_enabled,duration_value,duration_unit FROM kids_otp_expiry_settings WHERE singleton=true").use { p ->
+                        p.executeQuery().use { r -> if (r.next()) Triple(r.getBoolean(1),r.getInt(2),r.getString(3)) else Triple(true,10,"MINUTES") }
+                    }
+                    val now = OffsetDateTime.now(ZoneOffset.UTC)
+                    val expiresAt = if (!config.first) null else when (config.third.uppercase()) {
+                        "MINUTES" -> now.plusMinutes(config.second.toLong())
+                        "HOURS" -> now.plusHours(config.second.toLong())
+                        "DAYS" -> now.plusDays(config.second.toLong())
+                        "MONTHS" -> now.plusMonths(config.second.toLong())
+                        else -> now.plusMinutes(10)
+                    }
                     c.prepareStatement("UPDATE pairing_otps SET consumed_at=now() WHERE kids_device_id=? AND consumed_at IS NULL").use { p ->
                         p.setObject(1, kidsId); p.executeUpdate()
                     }
                     c.prepareStatement("INSERT INTO pairing_otps(kids_device_id,otp_hash,expires_at) VALUES(?,?,?)").use { p ->
                         p.setObject(1, kidsId); p.setString(2, familySha(otp + familyEnv("TOKEN_PEPPER")))
-                        p.setObject(3, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
+                        if (expiresAt == null) p.setNull(3, java.sql.Types.TIMESTAMP_WITH_TIMEZONE) else p.setObject(3, expiresAt)
+                        p.executeUpdate()
                     }
-                    c.commit()
+                    c.commit(); expiresAt
                 } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
             }
-            call.respond(OtpResponse(otp, expiry.toString()))
+            call.respond(OtpResponse(otp, expiry?.toString()))
         }
 
         post("/parent/pairing/validate") {
             val parentId = call.deviceId("PARENT") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            if (!parentFeatureAllowed(parentId, "PAIRING")) return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
-            if (!parentFeatureAllowed(parentId, "MULTIPLE_KIDS_MANAGEMENT")) {
-                val existingKids = familyDb.connection.use { db ->
-                    db.prepareStatement("""SELECT count(*) FROM device_bindings
-                        WHERE parent_device_id=? AND revoked_at IS NULL""").use { p ->
-                        p.setObject(1,parentId); p.executeQuery().use { r -> r.next(); r.getInt(1) }
-                    }
-                }
-                if (existingKids > 0) return@post call.familyFail("MULTIPLE_KIDS_MANAGEMENT_DISABLED", HttpStatusCode.Forbidden)
-            }
+            if (!parentFeatureAllowed(parentId, "PAIRING") || !parentFeatureAllowed(parentId, "PLANS_PAYMENTS"))
+                return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
             val req = runCatching { call.receive<PairingOtpRequest>() }.getOrNull()
-                ?: return@post call.familyFail("OTP_INVALID", HttpStatusCode.Forbidden)
-            if (!req.otp.matches(Regex("[0-9]{6}"))) return@post call.familyFail("OTP_INVALID", HttpStatusCode.Forbidden)
-
-            val tooManyAttempts = familyDb.connection.use { c ->
-                c.prepareStatement("SELECT count(*) FROM pairing_otp_attempts WHERE parent_device_id=? AND attempted_at>now()-interval '15 minutes'").use { p ->
-                    p.setObject(1, parentId)
-                    p.executeQuery().use { r -> r.next(); r.getInt(1) >= 10 }
-                }
-            }
-            if (tooManyAttempts) return@post call.familyFail("OTP_INVALID_OR_EXPIRED", HttpStatusCode.Forbidden)
-            familyDb.connection.use { c ->
-                c.prepareStatement("INSERT INTO pairing_otp_attempts(parent_device_id) VALUES(?)").use { p ->
-                    p.setObject(1, parentId); p.executeUpdate()
-                }
-            }
-
-            val result = familyDb.connection.use { c ->
+                ?: return@post call.familyFail("PAIRING_OTP_INVALID")
+            if (!req.otp.matches(Regex("[0-9]{6}"))) return@post call.familyFail("PAIRING_OTP_INVALID", HttpStatusCode.Forbidden)
+            val pepper = familyEnv("TOKEN_PEPPER")
+            if (pepper.isBlank()) return@post call.familyFail("SERVER_SECURITY_CONFIGURATION_MISSING", HttpStatusCode.ServiceUnavailable)
+            val attemptAllowed = familyDb.connection.use { c ->
                 c.autoCommit = false
                 try {
-                    val otpId: UUID?
-                    val kidsId: UUID?
-                    c.prepareStatement("SELECT id,kids_device_id FROM pairing_otps WHERE otp_hash=? AND consumed_at IS NULL AND expires_at>now() ORDER BY created_at DESC LIMIT 1 FOR UPDATE").use { p ->
-                        p.setString(1, familySha(req.otp + familyEnv("TOKEN_PEPPER")))
-                        p.executeQuery().use { r ->
-                            if (r.next()) { otpId = r.getObject(1, UUID::class.java); kidsId = r.getObject(2, UUID::class.java) }
-                            else { otpId = null; kidsId = null }
-                        }
+                    val parentExists = c.prepareStatement("SELECT id FROM app_devices WHERE id=? AND role='PARENT' FOR UPDATE").use { p ->
+                        p.setObject(1, parentId)
+                        p.executeQuery().use { it.next() }
                     }
-                    if (otpId == null || kidsId == null) { c.rollback(); null }
-                    else {
-                        c.prepareStatement("UPDATE pairing_otps SET consumed_at=now() WHERE id=?").use { p -> p.setObject(1, otpId); p.executeUpdate() }
-                        val session = UUID.randomUUID()
-                        val expiry = Instant.now().plusSeconds(900)
-                        c.prepareStatement("INSERT INTO pairing_sessions(id,parent_device_id,kids_device_id,expires_at) VALUES(?,?,?,?)").use { p ->
-                            p.setObject(1, session); p.setObject(2, parentId); p.setObject(3, kidsId)
-                            p.setObject(4, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
+                    if (!parentExists) { c.rollback(); return@use false }
+                    val count = c.prepareStatement("""SELECT count(*) FROM parent_pairing_otp_attempts
+                        WHERE parent_device_id=? AND attempted_at>now()-interval '15 minutes'""").use { p ->
+                        p.setObject(1, parentId)
+                        p.executeQuery().use { r -> r.next(); r.getInt(1) }
+                    }
+                    if (count >= 8) { c.rollback(); false } else {
+                        c.prepareStatement("INSERT INTO parent_pairing_otp_attempts(parent_device_id) VALUES(?)").use { p ->
+                            p.setObject(1, parentId); p.executeUpdate()
                         }
                         c.commit()
-                        PairingSessionResponse(session.toString(), expiry.toString(), kidsId.toString())
+                        true
                     }
                 } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
             }
-            if (result == null) call.familyFail("OTP_INVALID_OR_EXPIRED", HttpStatusCode.Forbidden) else call.respond(result)
+            if (!attemptAllowed) return@post call.familyFail("OTP_RATE_LIMITED", HttpStatusCode.TooManyRequests)
+            val otpHash = familySha(req.otp + pepper)
+            val session = familyDb.connection.use { c ->
+                c.autoCommit = false
+                try {
+                    val kidsId = c.prepareStatement("""SELECT o.id,o.kids_device_id
+                        FROM pairing_otps o JOIN app_devices k ON k.id=o.kids_device_id AND k.role='KIDS'
+                        WHERE o.otp_hash=? AND o.consumed_at IS NULL AND (o.expires_at IS NULL OR o.expires_at>now())
+                        ORDER BY o.created_at DESC LIMIT 1 FOR UPDATE OF o""").use { p ->
+                        p.setString(1, otpHash)
+                        p.executeQuery().use { r -> if (r.next()) r.getObject(2, UUID::class.java) else null }
+                    } ?: run { c.rollback(); return@use null }
+                    val parentActive = c.prepareStatement("""SELECT 1 FROM app_devices p
+                        LEFT JOIN parent_access_controls a ON a.parent_device_id=p.id
+                        WHERE p.id=? AND p.role='PARENT' AND
+                          (COALESCE(a.account_status,'ACTIVE')='ACTIVE' OR
+                           (a.account_status='SUSPENDED' AND a.suspended_until IS NOT NULL AND a.suspended_until<=now()))""").use { p ->
+                        p.setObject(1, parentId); p.executeQuery().use { it.next() }
+                    }
+                    if (!parentActive) { c.rollback(); return@use null }
+                    val sessionId = UUID.randomUUID()
+                    val sessionExpiry = OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(15)
+                    c.prepareStatement("INSERT INTO pairing_sessions(id,parent_device_id,kids_device_id,expires_at) VALUES(?,?,?,?)").use { p ->
+                        p.setObject(1, sessionId); p.setObject(2, parentId); p.setObject(3, kidsId); p.setObject(4, sessionExpiry); p.executeUpdate()
+                    }
+                    c.prepareStatement("UPDATE pairing_otps SET consumed_at=now() WHERE otp_hash=? AND consumed_at IS NULL").use { p ->
+                        p.setString(1, otpHash)
+                        if (p.executeUpdate() != 1) throw IllegalStateException("PAIRING_OTP_ALREADY_USED")
+                    }
+                    c.commit()
+                    Triple(sessionId, kidsId, sessionExpiry)
+                } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
+            } ?: return@post call.familyFail("PAIRING_OTP_INVALID_OR_EXPIRED", HttpStatusCode.Forbidden)
+            call.respond(mapOf("status" to "OTP_VERIFIED", "pairingSessionId" to session.first.toString(),
+                "kidsDeviceId" to session.second.toString(), "expiresAt" to session.third.toString()))
         }
 
         get("/parent/plans") {
@@ -481,18 +538,33 @@ private suspend fun io.ktor.server.routing.RoutingContext.bootstrapFamilyDevice(
     if (request.installFingerprint.length !in 16..128) return call.familyFail("INSTALL_FINGERPRINT_INVALID")
     val token = familyToken()
     val otp = if (role == "KIDS") familyOtp() else null
-    val expiry = if (otp != null) Instant.now().plusSeconds(600) else null
+    val expiry = if (otp != null) familyDb.connection.use { c ->
+        val config = c.prepareStatement("SELECT expiry_enabled,duration_value,duration_unit FROM kids_otp_expiry_settings WHERE singleton=true").use { p ->
+            p.executeQuery().use { r -> if (r.next()) Triple(r.getBoolean(1),r.getInt(2),r.getString(3)) else Triple(true,10,"MINUTES") }
+        }
+        if (!config.first) null else {
+            val now = OffsetDateTime.now(ZoneOffset.UTC)
+            when (config.third.uppercase()) {
+                "MINUTES" -> now.plusMinutes(config.second.toLong())
+                "HOURS" -> now.plusHours(config.second.toLong())
+                "DAYS" -> now.plusDays(config.second.toLong())
+                "MONTHS" -> now.plusMonths(config.second.toLong())
+                else -> now.plusMinutes(10)
+            }
+        }
+    } else null
     val deviceId = familyDb.connection.use { c ->
         c.prepareStatement("INSERT INTO app_devices(role,install_fingerprint,token_hash) VALUES(?,?,?) ON CONFLICT(role,install_fingerprint) DO UPDATE SET last_seen_at=now(),token_hash=EXCLUDED.token_hash RETURNING id").use { p ->
             p.setString(1, role); p.setString(2, request.installFingerprint); p.setString(3, familyHashToken(token))
             p.executeQuery().use { r -> r.next(); r.getObject(1, UUID::class.java) }
         }
     }
-    if (otp != null && expiry != null) {
+    if (otp != null) {
         familyDb.connection.use { c ->
             c.prepareStatement("INSERT INTO pairing_otps(kids_device_id,otp_hash,expires_at) VALUES(?,?,?)").use { p ->
                 p.setObject(1, deviceId); p.setString(2, familySha(otp + familyEnv("TOKEN_PEPPER")))
-                p.setObject(3, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
+                if (expiry == null) p.setNull(3, java.sql.Types.TIMESTAMP_WITH_TIMEZONE) else p.setObject(3, expiry)
+                p.executeUpdate()
             }
         }
     }

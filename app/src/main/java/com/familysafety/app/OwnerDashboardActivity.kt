@@ -47,22 +47,20 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
     var planActive by remember { mutableStateOf(true) }
     var durationValue by remember { mutableStateOf("1") }
     var durationUnit by remember { mutableStateOf("HOURS") }
-    var requests by remember { mutableStateOf(JSONArray()) }
-    var freeGrants by remember { mutableStateOf(JSONArray()) }
     var parentAccounts by remember { mutableStateOf(JSONArray()) }
     var auditRows by remember { mutableStateOf(JSONArray()) }
     var selectedKidsParentId by remember { mutableStateOf("") }
+    var ownerFreeOtp by remember { mutableStateOf("") }
+    var otpExpiryEnabled by remember { mutableStateOf(true) }
+    var otpExpiryValue by remember { mutableStateOf("10") }
+    var otpExpiryUnit by remember { mutableStateOf("MINUTES") }
+    var otpExpiryUnitMenu by remember { mutableStateOf(false) }
+    var ownerFreePlanId by remember { mutableStateOf("") }
+    var ownerFreePlanMenu by remember { mutableStateOf(false) }
     var kidsDeviceRows by remember { mutableStateOf(JSONArray()) }
     var confirmRemoveKids by remember { mutableStateOf("") }
     var confirmDeleteParent by remember { mutableStateOf("") }
     var pendingParentNote by remember { mutableStateOf("") }
-    var freeParentId by remember { mutableStateOf("") }
-    var freeKidsId by remember { mutableStateOf("") }
-    var freeDurationValue by remember { mutableStateOf("1") }
-    var freeDurationUnit by remember { mutableStateOf("HOURS") }
-    var extendPermitId by remember { mutableStateOf("") }
-    var extendDurationValue by remember { mutableStateOf("1") }
-    var extendDurationUnit by remember { mutableStateOf("DAYS") }
     var plans by remember { mutableStateOf(JSONArray()) }
     var ownerPasswords by remember { mutableStateOf(JSONArray()) }
     var passwordCurrent by remember { mutableStateOf("") }
@@ -85,11 +83,13 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
         scope.launch {
             busy = true
             runCatching {
-                requests = api.lifetimeRequests()
-                freeGrants = api.freeAccessGrants()
                 parentAccounts = api.parentAccessAccounts()
                 auditRows = api.parentAccessAudit()
                 plans = api.plans()
+                val otpSettings = api.kidsOtpExpirySettings()
+                otpExpiryEnabled = otpSettings.optBoolean("expiryEnabled", true)
+                otpExpiryValue = otpSettings.optInt("durationValue", 10).toString()
+                otpExpiryUnit = otpSettings.optString("durationUnit", "MINUTES")
                 ownerPasswords = api.ownerPasswords().optJSONArray("passwords") ?: JSONArray()
                 whatsapp = api.supportNumber()
                 submissions = api.paymentSubmissions()
@@ -181,8 +181,37 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                             }
                         }
                     }
-                    item { Text("Parent access policy: FREE • UNLIMITED • LIFETIME", style = MaterialTheme.typography.titleMedium) }
-                    item { Text("Parent Mode remains free permanently. This does not waive any separate Kids-device consent or device permission requirements.", style = MaterialTheme.typography.bodySmall) }
+                    item { Text("Owner Dashboard access: FREE • UNLIMITED • LIFETIME", style = MaterialTheme.typography.titleMedium) }
+                    item { Text("Owner access never requires a Permit or subscription. Parent plans are purchased separately for each Parent–Kids link; Kids Mode is completely free.", style = MaterialTheme.typography.bodySmall) }
+                    item { Divider() }
+                    item { Text("Kids OTP Expiry Settings", style = MaterialTheme.typography.titleLarge) }
+                    item { Text("Choose whether Kids OTP expires. This setting applies to newly generated OTPs for both Parent paid linking and Owner Free Permit verification.", style = MaterialTheme.typography.bodySmall) }
+                    item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (otpExpiryEnabled) "OTP expiry enabled" else "No expiry (until used or replaced)", modifier = Modifier.padding(top = 10.dp))
+                        Switch(checked = otpExpiryEnabled, onCheckedChange = { otpExpiryEnabled = it })
+                    } }
+                    if (otpExpiryEnabled) {
+                        item { OutlinedTextField(value = otpExpiryValue, onValueChange = { otpExpiryValue = it.filter(Char::isDigit).take(6) }, modifier = Modifier.fillMaxWidth(), label = { Text("Expiry duration") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) }
+                        item {
+                            TextButton(onClick = { otpExpiryUnitMenu = true }) { Text("Unit: ${otpExpiryUnit.lowercase()}  ▾") }
+                            DropdownMenu(expanded = otpExpiryUnitMenu, onDismissRequest = { otpExpiryUnitMenu = false }) {
+                                listOf("MINUTES", "HOURS", "DAYS", "MONTHS").forEach { unit ->
+                                    DropdownMenuItem(text = { Text(unit.lowercase().replaceFirstChar { it.uppercase() }) }, onClick = { otpExpiryUnit = unit; otpExpiryUnitMenu = false })
+                                }
+                            }
+                        }
+                    }
+                    item { Button(enabled = !busy && (!otpExpiryEnabled || (otpExpiryValue.toIntOrNull() ?: 0) > 0), onClick = {
+                        scope.launch {
+                            busy = true
+                            runCatching {
+                                val saved = api.saveKidsOtpExpirySettings(otpExpiryEnabled, otpExpiryValue.toIntOrNull() ?: 10, otpExpiryUnit)
+                                otpExpiryEnabled = saved.optBoolean("expiryEnabled", otpExpiryEnabled)
+                                message = if (otpExpiryEnabled) "Kids OTP expiry saved: ${saved.optInt("durationValue")} ${saved.optString("durationUnit").lowercase()}." else "Kids OTP expiry disabled. New OTPs will not expire by time, but remain one-use and are replaced when regenerated."
+                            }.onFailure { message = it.message ?: "Could not save OTP expiry settings" }
+                            busy = false
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Save OTP Expiry Settings") } }
                     item { Divider() }
                     item { Text("Subscription plans", style = MaterialTheme.typography.titleLarge) }
                     item { OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Plan name") }) }
@@ -421,6 +450,42 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         }
                     }
                     if (selectedKidsParentId.isNotBlank()) {
+                        item { Text("Owner Free Permit • Selected Parent: $selectedKidsParentId", style = MaterialTheme.typography.titleMedium) }
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Only for Owner-approved free access. Verify the Kids OTP here, then choose an active plan. Paid Parent purchases do not use this Owner verification flow.", style = MaterialTheme.typography.bodySmall)
+                                OutlinedTextField(value = ownerFreeOtp, onValueChange = { ownerFreeOtp = it.filter(Char::isDigit).take(6) },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("Kids 6-digit OTP (one-time)") },
+                                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                                val activePlans = (0 until plans.length()).mapNotNull { plans.optJSONObject(it) }
+                                    .filter { it.optBoolean("active", true) && it.optString("id").isNotBlank() }
+                                val selectedFreePlan = activePlans.firstOrNull { it.optString("id") == ownerFreePlanId }
+                                TextButton(enabled = activePlans.isNotEmpty() && !busy, onClick = { ownerFreePlanMenu = true }) {
+                                    Text(selectedFreePlan?.let { "${it.optString("name")} • ${it.optInt("durationValue")} ${it.optString("durationUnit")}" }
+                                        ?: "Choose plan for free Permit")
+                                }
+                                DropdownMenu(expanded = ownerFreePlanMenu, onDismissRequest = { ownerFreePlanMenu = false }) {
+                                    activePlans.forEach { plan ->
+                                        DropdownMenuItem(text = { Text("${plan.optString("name")} • ${plan.optInt("durationValue")} ${plan.optString("durationUnit")}") },
+                                            onClick = { ownerFreePlanId = plan.optString("id"); ownerFreePlanMenu = false })
+                                    }
+                                }
+                                Button(enabled = !busy && ownerFreeOtp.length == 6 && selectedFreePlan != null, onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        runCatching {
+                                            val grant = api.grantFreeAccess(selectedKidsParentId, ownerFreeOtp, ownerFreePlanId)
+                                            ownerFreeOtp = ""
+                                            kidsDeviceRows = api.parentKidsDevices(selectedKidsParentId)
+                                            auditRows = api.parentAccessAudit()
+                                            message = "OTP verified. Free Permit issued for ${grant.optString("planName")}; expires ${grant.optString("expiresAt")}."
+                                        }.onFailure { message = it.message ?: "OTP verification / Free Permit failed" }
+                                        busy = false
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Verifying…" else "Verify OTP & Issue Free Permit") }
+                            }
+                        }
+                        item { Divider() }
                         item { Text("Individual Kids Device Control • Parent: $selectedKidsParentId", style = MaterialTheme.typography.titleMedium) }
                         if (kidsDeviceRows.length() == 0) item { Text("No linked Kids devices for this Parent.") }
                         items((0 until kidsDeviceRows.length()).toList()) { index ->
@@ -554,109 +619,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                         } }
                     }
                     item { Divider() }
-                    item { Text("Individual Free Access Approval", style = MaterialTheme.typography.titleLarge) }
-                    item { Text("Only Owner can issue a temporary free Permit to one selected Parent + Kids device pair. Device IDs stay in this private dashboard.", style = MaterialTheme.typography.bodySmall) }
-                    item { OutlinedTextField(freeParentId, { freeParentId = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Parent Device ID") }, singleLine = true) }
-                    item { OutlinedTextField(freeKidsId, { freeKidsId = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Kids Device ID") }, singleLine = true) }
-                    item { OutlinedTextField(freeDurationValue, { freeDurationValue = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("Free duration value") }, singleLine = true) }
-                    item { Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("HOURS", "DAYS", "MONTHS", "YEARS").forEach { unit ->
-                            TextButton(onClick = { freeDurationUnit = unit }) { Text(if (freeDurationUnit == unit) "✓ $unit" else unit) }
-                        }
-                    } }
-                    item { Button(enabled = !busy && freeParentId.isNotBlank() && freeKidsId.isNotBlank() && freeDurationValue.toIntOrNull() != null, onClick = {
-                        scope.launch {
-                            busy = true
-                            runCatching {
-                                val grant = api.grantFreeAccess(freeParentId,freeKidsId,freeDurationValue.toInt(),freeDurationUnit)
-                                freeGrants = api.freeAccessGrants()
-                                auditRows = api.parentAccessAudit()
-                                message = "Free access approved. Expires: " + grant.optString("expiresAt")
-                                freeParentId = ""; freeKidsId = ""; freeDurationValue = "1"; freeDurationUnit = "HOURS"
-                            }.onFailure { message = it.message ?: "Free access could not be approved" }
-                            busy = false
-                        }
-                    }) { Text("Approve Free Access") } }
-                    item { Text("Owner-issued Free Access records", style = MaterialTheme.typography.titleMedium) }
-                    if (freeGrants.length() == 0) item { Text("No Owner-issued free access records.") }
-                    items((0 until freeGrants.length()).toList()) { index ->
-                        val grant = freeGrants.optJSONObject(index) ?: org.json.JSONObject()
-                        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Parent: ${grant.optString("parentDeviceId")}")
-                            Text("Kids: ${grant.optString("kidsDeviceId")}")
-                            Text("Duration: ${grant.optInt("durationValue")} ${grant.optString("durationUnit")}")
-                            Text("Expires: ${grant.optString("expiresAt")}")
-                            Text(if (grant.optBoolean("revoked")) "REVOKED" else if (grant.optBoolean("active")) "ACTIVE" else "EXPIRED")
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (!grant.optBoolean("revoked") && grant.optBoolean("active")) {
-                                    OutlinedButton(enabled = !busy, onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            runCatching {
-                                                api.revokeFreeAccess(grant.optString("permitId"))
-                                                freeGrants = api.freeAccessGrants()
-                                                auditRows = api.parentAccessAudit()
-                                                message = "Free access revoked."
-                                            }.onFailure { message = it.message ?: "Unable to revoke free access" }
-                                            busy = false
-                                        }
-                                    }) { Text("Deactivate / Revoke") }
-                                } else if (grant.optBoolean("revoked")) {
-                                    OutlinedButton(enabled = !busy, onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            runCatching {
-                                                api.activateFreeAccess(grant.optString("permitId"))
-                                                freeGrants = api.freeAccessGrants()
-                                                auditRows = api.parentAccessAudit()
-                                                message = "Free access activated again."
-                                            }.onFailure { message = it.message ?: "Permit cannot be reactivated" }
-                                            busy = false
-                                        }
-                                    }) { Text("Activate") }
-                                }
-                                OutlinedButton(enabled = !busy, onClick = {
-                                    extendPermitId = grant.optString("permitId")
-                                    extendDurationValue = "1"
-                                    extendDurationUnit = "DAYS"
-                                }) { Text("Extend duration") }
-                            }
-                        } }
-                    }
-                    item { if (extendPermitId.isNotBlank()) {
-                        AlertDialog(onDismissRequest = { extendPermitId = "" },
-                            title = { Text("Extend Free Permit") },
-                            text = {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(extendDurationValue, { extendDurationValue = it.filter(Char::isDigit).take(5) },
-                                        label = { Text("Additional duration") }, singleLine = true)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        listOf("HOURS","DAYS","MONTHS","YEARS").forEach { unit ->
-                                            TextButton(onClick = { extendDurationUnit = unit }) {
-                                                Text(if (extendDurationUnit == unit) "✓ $unit" else unit)
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            confirmButton = { TextButton(enabled = !busy && (extendDurationValue.toIntOrNull() ?: 0) > 0, onClick = {
-                                val permit = extendPermitId
-                                val value = extendDurationValue.toIntOrNull() ?: 0
-                                val unit = extendDurationUnit
-                                extendPermitId = ""
-                                scope.launch {
-                                    busy = true
-                                    runCatching {
-                                        val result = api.extendFreeAccess(permit,value,unit)
-                                        freeGrants = api.freeAccessGrants()
-                                        auditRows = api.parentAccessAudit()
-                                        message = "Free Permit extended until ${result.optString("expiresAt")}."
-                                    }.onFailure { message = it.message ?: "Free Permit extension failed" }
-                                    busy = false
-                                }
-                            }) { Text("Extend") } },
-                            dismissButton = { TextButton(onClick = { extendPermitId = "" }) { Text("Cancel") } })
-                    } }
                     item { Divider() }
                     item { Text("Owner controlled payment receiving", style = MaterialTheme.typography.titleLarge) }
                     item { Text("Only one method is stored at a time. Saving replaces the previous method; deactivation hides payment details from Parents.", style = MaterialTheme.typography.bodySmall) }
@@ -730,37 +692,6 @@ private fun OwnerDashboard(api: OwnerApi, qrDataUri: String, onPickQr: () -> Uni
                                 OutlinedButton(enabled = !busy, onClick = { scope.launch { busy = true; runCatching { api.rejectPaymentSubmission(row.optString("submissionId")); message = "Submission rejected."; refresh() }.onFailure { message = it.message ?: "Rejection failed" }; busy = false } }) { Text("Reject") }
                             }
                         } }
-                    }
-                    item { Divider() }
-                    item { Text("Lifetime access requests", style = MaterialTheme.typography.titleLarge) }
-                    if (requests.length() == 0) item { Text("No pending Lifetime requests.") }
-                    items((0 until requests.length()).toList()) { index ->
-                        val row = requests.optJSONObject(index) ?: org.json.JSONObject()
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Parent: ${row.optString("parentDeviceId")}")
-                                Text("Kids: ${row.optString("kidsDeviceId")}")
-                                Text("Requested: ${row.optString("requestedAt")}")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(enabled = !busy, onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            runCatching { api.approveLifetime(row.optString("requestId")); message = "Lifetime Permit issued." ; refresh() }
-                                                .onFailure { message = it.message ?: "Approval failed" }
-                                            busy = false
-                                        }
-                                    }) { Text("Approve") }
-                                    OutlinedButton(enabled = !busy, onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            runCatching { api.rejectLifetime(row.optString("requestId")); message = "Request rejected."; refresh() }
-                                                .onFailure { message = it.message ?: "Rejection failed" }
-                                            busy = false
-                                        }
-                                    }) { Text("Reject") }
-                                }
-                            }
-                        }
                     }
                     item { Divider() }
                     item { Text("WhatsApp support number", style = MaterialTheme.typography.titleLarge) }

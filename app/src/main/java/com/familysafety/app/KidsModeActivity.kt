@@ -200,6 +200,7 @@ internal class KidsApi(private val context: Context) {
 
     suspend fun reconnect(): JSONObject = JSONObject(request("/v1/kids/reconnect", "POST", JSONObject()))
 
+
     /** Lists every Parent installation authorized for this Kids device. */
     suspend fun linkedParentDevices(): JSONArray = JSONArray(request("/v1/kids/device-links"))
 
@@ -473,6 +474,7 @@ private fun KidsModeScreen(api: KidsApi) {
     var lastSosQueued by remember { mutableStateOf(false) }
     var latestSafetyEvents by remember { mutableStateOf(JSONArray()) }
     var linkedParents by remember { mutableStateOf(JSONArray()) }
+    var kidsDeviceId by remember { mutableStateOf("") }
     var parentToRemove by remember { mutableStateOf("") }
     var linksBusy by remember { mutableStateOf(false) }
 
@@ -484,7 +486,7 @@ private fun KidsModeScreen(api: KidsApi) {
     }
 
     LaunchedEffect(Unit) {
-        runCatching { api.bootstrap() }.onFailure { error = it.message }
+        runCatching { api.bootstrap(); kidsDeviceId = api.deviceId() }.onFailure { error = it.message }
         lastSosQueued = KidsPendingSyncStore.hasQueuedSafetyEvent(context, "SOS")
         val linkResult = runCatching { api.reconnect() }
         val link = linkResult.getOrNull()
@@ -492,7 +494,7 @@ private fun KidsModeScreen(api: KidsApi) {
             isPaired = true
             pairingStatus = if (link.optString("permitStatus") == "ACTIVE") "Paired — Permit active"
                 else "Paired — Permit ${link.optString("permitStatus").lowercase()}; data sharing is paused"
-            otp = "Device already paired"
+            otp = ""
             expiry = ""
         } else {
             val reason = linkResult.exceptionOrNull()?.message.orEmpty()
@@ -513,6 +515,8 @@ private fun KidsModeScreen(api: KidsApi) {
         runCatching { api.uploadPermissions(permissionSnapshot(context)) }.onFailure { error = it.message }
     }
 
+
+
     MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF1E3A8A), secondary = androidx.compose.ui.graphics.Color(0xFF0D9488))) {
         Surface(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -525,12 +529,14 @@ private fun KidsModeScreen(api: KidsApi) {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Parent link: $pairingStatus", fontWeight = FontWeight.SemiBold)
-                            Text(if (isPaired) "Parent device link" else "6-digit Parent pairing code", fontWeight = FontWeight.Bold)
-                            Text(if (otp.isBlank()) "Connecting…" else otp, fontSize = if (isPaired) 16.sp else 32.sp, fontWeight = FontWeight.Bold)
-                            if (!isPaired) Text("Expires: $expiry", fontSize = 11.sp)
-                            OutlinedButton(enabled = ready && !busy && !isPaired, onClick = {
-                                scope.launch { busy = true; runCatching { val code = api.rotateOtp(); otp = code.optString("pairingOtp"); expiry = code.optString("expiresAt"); message = "A new pairing code is ready." }.onFailure { error = it.message }; busy = false }
-                            }) { Text("Generate new code") }
+                            Text("Kids Device ID (share with Parent for paid linking)", fontWeight = FontWeight.Bold)
+                            Text(if (kidsDeviceId.isBlank()) "Loading device ID…" else kidsDeviceId, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Kids OTP — Parent enters this code to verify this Kids device for a paid plan. Owner can also use a fresh OTP for a separately approved Free Permit.", fontWeight = FontWeight.Bold)
+                            Text(if (otp.isBlank()) "No Kids OTP generated." else otp, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                            if (expiry.isNotBlank()) Text("Expires: $expiry", fontSize = 11.sp) else if (otp.isNotBlank()) Text("No time expiry — this OTP remains one-use and is replaced when a new OTP is generated.", fontSize = 11.sp)
+                            OutlinedButton(enabled = ready && !busy, onClick = {
+                                scope.launch { busy = true; runCatching { val code = api.rotateOtp(); otp = code.optString("pairingOtp"); expiry = code.optString("expiresAt"); message = if (expiry.isBlank()) "Kids OTP generated with no time expiry. It can be used once and is invalidated when replaced." else "Kids OTP generated. It expires at $expiry and works once." }.onFailure { error = it.message }; busy = false }
+                            }) { Text("Generate Kids OTP (Parent / Owner)") }
                             OutlinedButton(enabled = ready && !busy, onClick = {
                                 scope.launch {
                                     busy = true
@@ -538,7 +544,7 @@ private fun KidsModeScreen(api: KidsApi) {
                                         isPaired = true
                                         pairingStatus = if (link.optString("permitStatus") == "ACTIVE") "Paired — Permit active"
                                             else "Paired — Permit ${link.optString("permitStatus").lowercase()}; data sharing is paused"
-                                        otp = "Device already paired"
+                                        otp = ""
                                         expiry = ""
                                         message = "Existing Parent link refreshed. No new OTP was needed."
                                     }.onFailure { failure ->
@@ -596,6 +602,15 @@ private fun KidsModeScreen(api: KidsApi) {
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(if (linksBusy) "Refreshing…" else "Refresh Parent devices") }
+                        }
+                    }
+                }
+                item {
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Parent linking", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("Paid Parent link अब Kids के one-time OTP से verify होता है। Parent OTP verify करके plan और payment पूरा करेगा। Permit जारी होते ही link अपने-आप connect होगा; इस flow में Approve / Decline request नहीं आएगी।")
+                            Text("OTP केवल इसी Kids device के लिए है, 10 मिनट में expire होता है और एक बार इस्तेमाल किया जा सकता है।")
                         }
                     }
                 }
@@ -778,7 +793,7 @@ private fun KidsModeScreen(api: KidsApi) {
                             }
                             isPaired = activeRemaining > 0
                             pairingStatus = if (isPaired) "Paired — ${activeRemaining} Parent device(s) linked"
-                                else "No active Parent links — generate a new pairing code"
+                                else "No active Parent links — Owner can issue a free Permit using a fresh OTP"
                             if (!isPaired) {
                                 otp = api.rotateOtp().optString("pairingOtp")
                             }

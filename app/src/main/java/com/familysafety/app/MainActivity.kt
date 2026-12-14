@@ -312,7 +312,7 @@ private fun HomePage(info: String, devices: JSONArray, busy: Boolean, onAction: 
         }
         item { SectionTitle("Monitored Children", "${devices.length()} linked") }
         if (devices.length() == 0) item {
-            EmptyCard("No Kids device linked", "Add a child profile, then link their Kids device using the OTP generated on that device.", "Link Device") { onAction("Link Device") }
+            EmptyCard("No Kids device linked", "Add a child profile, enter the Kids Device ID, and approve the Parent request on the Kids device.", "Link Device") { onAction("Link Device") }
         }
         items((0 until devices.length()).toList()) { i ->
             val d = devices.optJSONObject(i) ?: JSONObject()
@@ -322,7 +322,7 @@ private fun HomePage(info: String, devices: JSONArray, busy: Boolean, onAction: 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ActionTile("Add Child", "Profile & age", Icons.Default.PersonAdd, Modifier.weight(1f)) { onAction("Add Child") }
-                ActionTile("Link Device", "OTP pairing", Icons.Default.QrCodeScanner, Modifier.weight(1f)) { onAction("Link Device") }
+                ActionTile("Link Device", "Kids approval", Icons.Default.QrCodeScanner, Modifier.weight(1f)) { onAction("Link Device") }
             }
         }
         item {
@@ -361,7 +361,7 @@ private fun ChildCard(d: JSONObject, onOpen: () -> Unit, onHistory: () -> Unit) 
 private fun DevicesPage(devices: JSONArray, onAction: (String) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionTitle("Devices & Diagnostics", "${devices.length()} linked") }
-        item { ActionTile("Pair a Kids device", "OTP + plan + verified payment", Icons.Default.AddLink, Modifier.fillMaxWidth()) { onAction("Pair Device") } }
+        item { ActionTile("Pair a Kids device", "Kids approval + plan + payment", Icons.Default.AddLink, Modifier.fillMaxWidth()) { onAction("Pair Device") } }
         items((0 until devices.length()).toList()) { i ->
             val d = devices.optJSONObject(i) ?: JSONObject()
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -505,7 +505,7 @@ private fun SettingsPage(search: String, onSearch: (String) -> Unit, pdf: Boolea
 @Composable
 private fun DetailPage(page: String, onBack: () -> Unit, api: ParentApi, selectedDevice: String, onSelectedDevice: (String) -> Unit, pdfPreference: Boolean, onPdfPreference: (Boolean) -> Unit) {
     var activePage by remember(page) { mutableStateOf(page) }
-    var otp by remember { mutableStateOf("") }
+    var kidsIdInput by remember { mutableStateOf("") }
     var pairingSessionId by remember { mutableStateOf("") }
     var planList by remember { mutableStateOf(JSONArray()) }
     var selectedPlanId by remember { mutableStateOf("") }
@@ -609,12 +609,28 @@ Renewal: ${permit.optString("renewalLabel")}""")
                 }
             }
             "Pair Device" -> {
-                item { Text("Enter the 6-digit OTP shown in the Kids app. Plans are shown only after server verification.", color = Muted) }
-                item { OutlinedTextField(otp, { otp = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(), label = { Text("Kids OTP") }, singleLine = true) }
-                item { Button(onClick = { scope.launch { loading = true; runCatching { val result = api.validatePairingOtp(otp); pairingSessionId = result.getString("pairingSessionId"); onSelectedDevice(result.getString("kidsDeviceId")); planList = api.plans(pairingSessionId); activePage = "Select Plan"; message = "Code verified. Select a plan for this Kids installation." }.onFailure { message = it.message ?: "Pairing verification failed" }; loading = false } }, enabled = otp.length == 6 && !loading) { Text(if (loading) "Verifying…" else "Verify OTP") } }
+                item { Text("Kids Mode में दिख रहा 6-digit OTP यहाँ डालें। Server OTP और Parent device verify करेगा। सफल verification के बाद plan चुनें; Kids की अलग Approve/Decline अनुमति की जरूरत नहीं होगी.", color = Muted) }
+                item { OutlinedTextField(kidsIdInput, { kidsIdInput = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(), label = { Text("Kids OTP (6 digits)") }, singleLine = true) }
+                item {
+                    Button(enabled = kidsIdInput.length == 6 && !loading, onClick = {
+                        scope.launch {
+                            loading = true
+                            runCatching {
+                                val verified = api.validatePairingOtp(kidsIdInput)
+                                pairingSessionId = verified.getString("pairingSessionId")
+                                onSelectedDevice(verified.getString("kidsDeviceId"))
+                                planList = api.plans(pairingSessionId)
+                                activePage = "Select Plan"
+                                kidsIdInput = ""
+                                message = "Kids OTP verified. Select a plan; the link activates automatically after Permit issuance."
+                            }.onFailure { message = it.message ?: "OTP verification failed" }
+                            loading = false
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (loading) "Verifying OTP…" else "Verify OTP & Continue") }
+                }
             }
             "Select Plan" -> {
-                item { Text("Choose one plan for this Kids installation. The server controls price, duration and eligibility.", color = Muted) }
+                item { Text("Choose a plan for this Parent–Kids link. Each different Parent–Kids pair needs its own Permit and verified payment. Kids Mode remains free.", color = Muted) }
                 items((0 until planList.length()).toList()) { i ->
                     val plan = planList.optJSONObject(i) ?: JSONObject()
                     val id = plan.optString("id")
@@ -638,22 +654,6 @@ Renewal: ${permit.optString("renewalLabel")}""")
                         activePage = "Payment Order"
                     }
                 }.onFailure { message = it.message ?: "Unable to load payment options" }; loading = false } }) { Text(if (loading) "Loading payment options…" else "Continue to payment") } }
-                item {
-                    OutlinedButton(enabled = !loading, onClick = {
-                        scope.launch {
-                            loading = true
-                            runCatching {
-                                api.requestLifetimeAccess(pairingSessionId)
-                                val number = api.supportContact().optString("whatsappNumber").filter { it.isDigit() }
-                                check(number.length in 8..15) { "WhatsApp support is not configured yet." }
-                                val messageText = Uri.encode("Hello, I would like to apply for Lifetime Access. Please verify my Parent device and Kids device. Pairing reference: $pairingSessionId")
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number?text=$messageText")))
-                                message = "Lifetime request submitted. Owner approval is required."
-                            }.onFailure { message = it.message ?: "Unable to submit Lifetime request" }
-                            loading = false
-                        }
-                    }) { Text("Ask Owner about Lifetime Access on WhatsApp") }
-                }
             }
             "Manual Payment" -> {
                 val method = paymentReceiving.optString("methodType")

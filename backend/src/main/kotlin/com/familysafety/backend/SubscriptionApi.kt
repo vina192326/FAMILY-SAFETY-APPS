@@ -15,6 +15,7 @@ import kotlinx.serialization.json.Json
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
+import java.security.MessageDigest
 
 @Serializable data class OwnerPlanRequest(
     val name: String,
@@ -28,7 +29,7 @@ import java.util.UUID
     val active: Boolean = true
 )
 @Serializable data class OwnerPlanUpdateRequest(val name: String, val amountPaise: Long, val durationValue: Int, val durationUnit: String, val active: Boolean = true)
-@Serializable data class OwnerFreeAccessRequest(val parentDeviceId: String, val kidsDeviceId: String, val durationValue: Int, val durationUnit: String)
+@Serializable data class OwnerFreeAccessRequest(val parentDeviceId: String, val otp: String, val planId: String)
 @Serializable data class OwnerFreeAccessDurationRequest(val durationValue: Int, val durationUnit: String)
 @Serializable data class ParentLifetimeRequest(val pairingSessionId: String)
 @Serializable data class PermitRenewalSummary(val previousPermitCode: String, val replacementPermitCode: String, val planName: String, val amountPaise: Long, val currency: String, val renewedAt: String)
@@ -117,6 +118,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
             call.respond(mapOf("id" to planId.toString(), "status" to "UPDATED", "active" to req.active))
         }
         post("/parent/lifetime-requests") {
+            return@post call.familyFail("PAID_PLAN_REQUIRED", HttpStatusCode.Forbidden)
             val parentId = call.deviceId("PARENT") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             if (!parentFeatureAllowed(parentId, "PAIRING") || !parentFeatureAllowed(parentId, "PLANS_PAYMENTS"))
                 return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
@@ -168,6 +170,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
         }
 
         post("/private/lifetime-requests/{requestId}/approve") {
+            return@post call.familyFail("LIFETIME_PARENT_PERMITS_DISABLED", HttpStatusCode.Forbidden)
             if (!ownerSessionValid(call)) return@post call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
             val requestId = call.parameters["requestId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@post call.familyFail("REQUEST_ID_INVALID")
@@ -256,61 +259,103 @@ fun Route.subscriptionAndLifetimeRoutes() {
                 ?: return@post call.familyFail("FREE_ACCESS_REQUEST_INVALID")
             val parentId = runCatching { UUID.fromString(req.parentDeviceId) }.getOrNull()
                 ?: return@post call.familyFail("PARENT_DEVICE_ID_INVALID")
-            val kidsId = runCatching { UUID.fromString(req.kidsDeviceId) }.getOrNull()
-                ?: return@post call.familyFail("KIDS_DEVICE_ID_INVALID")
-            val unit = req.durationUnit.uppercase()
-            if (!validPlanDuration(req.durationValue, unit)) return@post call.familyFail("DURATION_INVALID")
-            val now = OffsetDateTime.now(ZoneOffset.UTC)
-            val expiry = when (unit) {
-                "MINUTES" -> now.plusMinutes(req.durationValue.toLong())
-                "HOURS" -> now.plusHours(req.durationValue.toLong())
-                "DAYS" -> now.plusDays(req.durationValue.toLong())
-                "MONTHS" -> now.plusMonths(req.durationValue.toLong())
-                "YEARS" -> now.plusYears(req.durationValue.toLong())
-                else -> return@post call.familyFail("DURATION_INVALID")
+            val planId = runCatching { UUID.fromString(req.planId) }.getOrNull()
+                ?: return@post call.familyFail("PLAN_ID_INVALID")
+            if (!req.otp.matches(Regex("[0-9]{6}"))) return@post call.familyFail("OTP_INVALID_OR_EXPIRED", HttpStatusCode.Forbidden)
+            val attempts = familyDb.connection.use { c ->
+                c.prepareStatement("""SELECT count(*) FROM owner_free_otp_attempts
+                    WHERE parent_device_id=? AND attempted_at>now()-interval '15 minutes'""").use { p ->
+                    p.setObject(1, parentId)
+                    p.executeQuery().use { r -> r.next(); r.getInt(1) }
+                }
             }
+            if (attempts >= 8) return@post call.familyFail("OTP_RATE_LIMITED", HttpStatusCode.TooManyRequests)
+            familyDb.connection.use { c ->
+                c.prepareStatement("INSERT INTO owner_free_otp_attempts(parent_device_id) VALUES(?)").use { p ->
+                    p.setObject(1, parentId); p.executeUpdate()
+                }
+            }
+            val pepper = System.getenv("TOKEN_PEPPER").orEmpty()
+            if (pepper.isBlank()) return@post call.familyFail("SERVER_SECURITY_CONFIGURATION_MISSING", HttpStatusCode.ServiceUnavailable)
+            val otpHash = MessageDigest.getInstance("SHA-256")
+                .digest((req.otp + pepper).toByteArray()).joinToString("") { "%02x".format(it) }
             val result = familyDb.connection.use { c ->
                 c.autoCommit = false
                 try {
-                    val fingerprint = c.prepareStatement("""SELECT
-                        (SELECT install_fingerprint FROM app_devices WHERE id=? AND role='KIDS'),
-                        (SELECT 1 FROM app_devices WHERE id=? AND role='PARENT')""").use { p ->
-                        p.setObject(1,kidsId); p.setObject(2,parentId)
-                        p.executeQuery().use { r -> if (r.next() && r.getString(1) != null && r.getObject(2) != null) r.getString(1) else null }
+                    val otpRow = c.prepareStatement("""SELECT id,kids_device_id FROM pairing_otps
+                        WHERE otp_hash=? AND consumed_at IS NULL AND (expires_at IS NULL OR expires_at>now())
+                        ORDER BY created_at DESC LIMIT 1 FOR UPDATE""").use { p ->
+                        p.setString(1, otpHash)
+                        p.executeQuery().use { r ->
+                            if (r.next()) r.getObject(1, UUID::class.java) to r.getObject(2, UUID::class.java) else null
+                        }
                     } ?: run { c.rollback(); return@use null }
-                    val planId = c.prepareStatement("""INSERT INTO subscription_plans
-                        (name,amount_paise,currency,duration_value,duration_unit,history_days,capabilities,is_public,is_lifetime_plan,active)
-                        VALUES('OWNER FREE ACCESS',1,'INR',?,?,7,'[]'::jsonb,false,false,true) RETURNING id""").use { p ->
-                        p.setInt(1,req.durationValue); p.setString(2,unit)
-                        p.executeQuery().use { r -> r.next(); r.getObject(1,UUID::class.java) }
+                    val kidsId = otpRow.second
+                    val fingerprint = c.prepareStatement("""SELECT k.install_fingerprint
+                        FROM app_devices p JOIN app_devices k ON k.id=? AND k.role='KIDS'
+                        LEFT JOIN parent_access_controls a ON a.parent_device_id=p.id
+                        WHERE p.id=? AND p.role='PARENT' AND COALESCE(a.account_status,'ACTIVE')='ACTIVE'""").use { p ->
+                        p.setObject(1, kidsId); p.setObject(2, parentId)
+                        p.executeQuery().use { r -> if (r.next()) r.getString(1) else null }
+                    } ?: run { c.rollback(); return@use null }
+                    val plan = c.prepareStatement("""SELECT name,duration_value,duration_unit
+                        FROM subscription_plans WHERE id=? AND active=true AND is_lifetime_plan=false""").use { p ->
+                        p.setObject(1, planId)
+                        p.executeQuery().use { r ->
+                            if (r.next()) Triple(r.getString(1), r.getInt(2), r.getString(3).uppercase()) else null
+                        }
+                    } ?: run { c.rollback(); return@use null }
+                    if (!validPlanDuration(plan.second, plan.third)) { c.rollback(); return@use null }
+                    val now = OffsetDateTime.now(ZoneOffset.UTC)
+                    val expiry = when (plan.third) {
+                        "MINUTES" -> now.plusMinutes(plan.second.toLong())
+                        "HOURS" -> now.plusHours(plan.second.toLong())
+                        "DAYS" -> now.plusDays(plan.second.toLong())
+                        "MONTHS" -> now.plusMonths(plan.second.toLong())
+                        "YEARS" -> now.plusYears(plan.second.toLong())
+                        else -> { c.rollback(); return@use null }
+                    }
+                    c.prepareStatement("""UPDATE permits SET revoked_at=now()
+                        WHERE parent_device_id=? AND kids_device_id=? AND revoked_at IS NULL""").use { p ->
+                        p.setObject(1, parentId); p.setObject(2, kidsId); p.executeUpdate()
+                    }
+                    c.prepareStatement("""UPDATE device_bindings SET revoked_at=now()
+                        WHERE parent_device_id=? AND kids_device_id=? AND revoked_at IS NULL""").use { p ->
+                        p.setObject(1, parentId); p.setObject(2, kidsId); p.executeUpdate()
                     }
                     val permitId = UUID.randomUUID()
-                    val code = "FS-FR-" + UUID.randomUUID().toString().replace("-","").take(20).uppercase()
+                    val code = "FS-FR-" + UUID.randomUUID().toString().replace("-", "").take(20).uppercase()
                     c.prepareStatement("""INSERT INTO permits
                         (id,public_code,kids_device_id,parent_device_id,plan_id,payment_order_id,starts_at,expires_at,
                          is_lifetime,issued_by_owner,device_fingerprint_snapshot)
                         VALUES(?,?,?,?,?,NULL,?,?,false,true,?)""").use { p ->
-                        p.setObject(1,permitId); p.setString(2,code); p.setObject(3,kidsId); p.setObject(4,parentId)
-                        p.setObject(5,planId); p.setObject(6,now); p.setObject(7,expiry); p.setString(8,fingerprint); p.executeUpdate()
+                        p.setObject(1, permitId); p.setString(2, code); p.setObject(3, kidsId); p.setObject(4, parentId)
+                        p.setObject(5, planId); p.setObject(6, now); p.setObject(7, expiry); p.setString(8, fingerprint); p.executeUpdate()
                     }
                     c.prepareStatement("""INSERT INTO device_bindings(kids_device_id,parent_device_id,permit_id)
                         VALUES(?,?,?) ON CONFLICT(kids_device_id,parent_device_id) DO UPDATE
                         SET permit_id=EXCLUDED.permit_id,bound_at=now(),revoked_at=NULL""").use { p ->
-                        p.setObject(1,kidsId); p.setObject(2,parentId); p.setObject(3,permitId); p.executeUpdate()
+                        p.setObject(1, kidsId); p.setObject(2, parentId); p.setObject(3, permitId); p.executeUpdate()
+                    }
+                    c.prepareStatement("UPDATE pairing_otps SET consumed_at=now() WHERE id=? AND consumed_at IS NULL").use { p ->
+                        p.setObject(1, otpRow.first)
+                        if (p.executeUpdate() != 1) throw IllegalStateException("OTP_ALREADY_USED")
                     }
                     c.prepareStatement("""INSERT INTO owner_access_audit(action,target_type,parent_device_id,kids_device_id,details)
                         VALUES('FREE_ACCESS_GRANTED','PERMIT',?,?,?::jsonb)""").use { p ->
-                        p.setObject(1,parentId); p.setObject(2,kidsId)
-                        p.setString(3,Json.encodeToString(mapOf("permitId" to permitId.toString(),
-                            "durationValue" to req.durationValue,"durationUnit" to unit,"expiresAt" to expiry.toString())))
+                        p.setObject(1, parentId); p.setObject(2, kidsId)
+                        p.setString(3, Json.encodeToString(mapOf("permitId" to permitId.toString(),
+                            "permitCode" to code, "planId" to planId.toString(), "planName" to plan.first,
+                            "durationValue" to plan.second, "durationUnit" to plan.third,
+                            "expiresAt" to expiry.toString(), "otpVerified" to true)))
                         p.executeUpdate()
                     }
                     c.commit()
-                    mapOf("status" to "APPROVED","permitId" to permitId.toString(),
-                        "parentDeviceId" to parentId.toString(),"kidsDeviceId" to kidsId.toString(),
-                        "startsAt" to now.toString(),"expiresAt" to expiry.toString())
+                    mapOf("status" to "APPROVED", "permitId" to permitId.toString(), "permitCode" to code,
+                        "parentDeviceId" to parentId.toString(), "kidsDeviceId" to kidsId.toString(),
+                        "planName" to plan.first, "startsAt" to now.toString(), "expiresAt" to expiry.toString())
                 } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
-            } ?: return@post call.familyFail("DEVICE_PAIR_NOT_FOUND", HttpStatusCode.NotFound)
+            } ?: return@post call.familyFail("OTP_INVALID_OR_EXPIRED_OR_PLAN_UNAVAILABLE", HttpStatusCode.Forbidden)
             call.respond(HttpStatusCode.Created, result)
         }
 

@@ -190,7 +190,7 @@ fun Route.historyApiRoutes() {
                         val ownsDevice = c.prepareStatement(
                             """SELECT 1 FROM device_bindings b JOIN permits p ON p.id=b.permit_id
                                WHERE b.kids_device_id=? AND b.parent_device_id=? AND b.revoked_at IS NULL
-                                 AND p.revoked_at IS NULL"""
+                                 AND p.revoked_at IS NULL AND (p.is_lifetime OR p.expires_at>now())"""
                         ).use { p ->
                             p.setObject(1, kidsId); p.setObject(2, parentId)
                             p.executeQuery().use { it.next() }

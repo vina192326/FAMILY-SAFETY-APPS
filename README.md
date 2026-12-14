@@ -1,29 +1,30 @@
 # FAMILY SAFETY — One Android APK
 
-> **Product vision:** See [docs/PRODUCT_VISION_ROADMAP.md](docs/PRODUCT_VISION_ROADMAP.md) for the future multi-Parent/multi-Kids architecture, consent model, Android limitations and phased delivery gates.
+> **Confirmed licensing rules:** See [docs/CONFIRMED_LICENSING_RULES.md](docs/CONFIRMED_LICENSING_RULES.md) for the authoritative Parent/Kids/Owner pricing and Permit rules.\n>\n> **Product vision:** See [docs/PRODUCT_VISION_ROADMAP.md](docs/PRODUCT_VISION_ROADMAP.md) for the future multi Parent/multi Kids architecture, consent model, Android limitations and phased delivery gates.
 >
-> **AI Studio handoff:** See [docs/AI_STUDIO_FINAL_HANDOFF.md](docs/AI_STUDIO_FINAL_HANDOFF.md) for the three-mode acceptance checklist, exact deployment requirements, and a safe AI Studio prompt. The root React/Vite preview is UI-only; it is not the native Android app. A generated provider HTTPS backend URL and PostgreSQL are required for real Parent↔Kids operation. No custom domain is required.
+> **AI Studio handoff:** See [docs/AI_STUDIO_FINAL_HANDOFF.md](docs/AI_STUDIO_FINAL_HANDOFF.md) for the three mode acceptance checklist, exact deployment requirements, and a safe AI Studio prompt. The root React/Vite preview is UI-only; it is not the native Android app. A generated provider HTTPS backend URL and PostgreSQL are required for real Parent↔Kids operation. No custom domain is required.
 
 The target product is one Android application with three separated experiences:
 - **Parent Mode** — direct Parent Dashboard; no account login.
-  Parent Mode itself is FREE, UNLIMITED and LIFETIME; it has no subscription, renewal or expiry gate. Kids-device Permits remain a separate access/consent rule.
-- **Kids Mode** — free to use, no subscription/payment; generates a temporary pairing OTP.
+  Parent installation/account has no login or general subscription; a separate paid Permit is required for each Parent–Kids device link.
+- **Kids Mode** — free to use, no subscription/payment; generates a temporary one-use OTP for paid Parent linking or the separate Owner Free Permit flow. No Kids approval/decline is required for paid linking.
 - **Private settings entry** — neutral public label; Owner Dashboard is shown only after server-side Owner authentication.
 
 ## Repository status
 
 The backend foundation in `backend/` includes:
 - Parent/Kids device bootstrap and device-scoped bearer tokens.
-- Kids OTP creation/rotation; Parent OTP validation with attempt throttling.
-- Pairing-session-gated subscription plan catalogue.
-- Server-created Razorpay orders and server-side payment signature + payment-resource verification.
+- Kids OTP creation/rotation for paid Parent linking and separately for Owner-issued free Permits; Owner can set OTP expiry to never or configure a duration in minutes, hours, days or months (default 10 minutes). OTPs are one-use and replaced on regeneration; Parent and Owner OTP attempts are rate-limited.
+- Paid Parent pairing uses a one-use Kids OTP, then plan selection and server-verified payment. Permit issuance automatically activates the exact Parent–Kids link without a Kids approval/decline step.
+- Pairing-session-gated subscription plan catalogue after successful Kids OTP verification.
+- Server-created Razorpay orders and server-side payment signature   payment-resource verification.
 - Unique Permit issuance and device binding in one PostgreSQL transaction after captured payment.
 - Kids reconnect for an existing valid Permit without another OTP.
 - Parent linked-device and purchase history endpoints.
 - Owner password-only authentication with optional User ID, generic invalid-credential message, BCrypt password hashes, rate-limited login, short-lived sessions and password rotation.
 - Dynamic history retention foundation: offline retention window, immutable 24-hour timer after first Parent view, and Parent delete controls.
 
-The single Android app module in `app/` now contains separate Parent and Kids screens. Parent mode has no-login device bootstrap, encrypted token storage, linked-device/history APIs, OTP validation → plan catalogue → Razorpay order creation, 24h/7d retention, PDF preference, Kids live telemetry viewer with 15-second polling and Maps deep link, 20-key permission status viewer, and PDF save/share. Kids mode has its own encrypted device token, six-digit OTP generation, one-button 20-step permission/capability wizard, Kids permission snapshot upload, manual sync, and explicit visible foreground live-location sharing that submits telemetry and LOCATION history; optional APP_USAGE history is sent only with Usage Access. Parent remains a viewer/controller; Kids is the data source.
+The single Android app module in `app/` now contains separate Parent and Kids screens. Parent mode has no-login device bootstrap, encrypted token storage, linked-device/history APIs, Kids OTP verification → plan catalogue → Razorpay order creation, 24h/7d retention, PDF preference, Kids live telemetry viewer with 15-second polling and Maps deep link, 20-key permission status viewer, and PDF save/share. Kids mode has its own encrypted device token, per-Parent link management, Kids OTP generation for paid linking and Owner Free Permits, one-button 20-step permission/capability wizard, Kids permission snapshot upload, manual sync, and explicit visible foreground live-location sharing that submits telemetry and LOCATION history; optional APP_USAGE history is sent only with Usage Access. Parent remains a viewer/controller; Kids is the data source.
 
 Owner-only Parent account access policy: [20 per-Parent feature switches, suspension, blacklist and delete behavior](docs/OWNER_PARENT_ACCESS_CONTROL.md).
 
@@ -47,7 +48,7 @@ GitHub Actions verified backend/PostgreSQL integration with all 12 Flyway migrat
 ## Security invariants
 
 1. Kids Mode remains free; no Kids login or purchase.
-2. Every Kids installation needs its own Permit and its own successful purchase.
+2. Every Parent–Kids relationship needs its own Permit and verified payment; Kids Mode itself has no Permit or payment.
 3. A Permit cannot be reused for another Kids installation.
 4. Client-side payment success, UPI intent returns, screenshots and UTR strings are not proof of payment.
 5. Owner credentials and backend secrets must never be embedded in the APK or repository.
@@ -58,4 +59,4 @@ Kids Mode detail and permission matrix: `docs/KIDS_MODE_IMPLEMENTATION_STATUS.md
 
 ## Google AI Studio — Kids Mode UI
 
-A separate responsive React + Vite Kids Mode design preview is available at the repository root (`src/`, `index.html`, `package.json`). Import this GitHub repository into Google AI Studio Build mode using **Add files (+) → Import from GitHub**. Setup instructions and limitations: [Google AI Studio Kids Mode guide](docs/GOOGLE_AI_STUDIO_KIDS_MODE.md). This web preview is UI-only; real Android permissions, location, SOS, pairing and Permit actions remain in the native Android app/backend and are not simulated as live services.
+A separate responsive React   Vite Kids Mode design preview is available at the repository root (`src/`, `index.html`, `package.json`). Import this GitHub repository into Google AI Studio Build mode using **Add files ( ) → Import from GitHub**. Setup instructions and limitations: [Google AI Studio Kids Mode guide](docs/GOOGLE_AI_STUDIO_KIDS_MODE.md). This web preview is UI-only; real Android permissions, location, SOS, pairing and Permit actions remain in the native Android app/backend and are not simulated as live services.
