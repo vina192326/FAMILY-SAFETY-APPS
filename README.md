@@ -14,7 +14,7 @@ The target product is one Android application with three separated experiences:
 
 The backend foundation in `backend/` includes:
 - Parent/Kids device bootstrap and device-scoped bearer tokens.
-- Kids OTP creation/rotation for paid Parent linking and separately for Owner-issued free Permits; Parent and Owner OTP attempts are rate-limited.
+- Kids OTP creation/rotation for paid Parent linking and separately for Owner-issued free Permits; Owner can set OTP expiry to never or configure a duration in minutes, hours, days or months (default 10 minutes). OTPs are one-use and replaced on regeneration; Parent and Owner OTP attempts are rate-limited.
 - Paid Parent pairing uses a one-use Kids OTP, then plan selection and server-verified payment. Permit issuance automatically activates the exact Parent–Kids link without a Kids approval/decline step.
 - Pairing-session-gated subscription plan catalogue after successful Kids OTP verification.
 - Server-created Razorpay orders and server-side payment signature   payment-resource verification.
