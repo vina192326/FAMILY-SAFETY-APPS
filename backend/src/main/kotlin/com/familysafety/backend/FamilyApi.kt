@@ -198,10 +198,11 @@ fun Route.familyApiRoutes() {
             val attemptAllowed = familyDb.connection.use { c ->
                 c.autoCommit = false
                 try {
-                    c.prepareStatement("SELECT id FROM app_devices WHERE id=? AND role='PARENT' FOR UPDATE").use { p ->
+                    val parentExists = c.prepareStatement("SELECT id FROM app_devices WHERE id=? AND role='PARENT' FOR UPDATE").use { p ->
                         p.setObject(1, parentId)
-                        p.executeQuery().use { if (!it.next()) { c.rollback(); return@use false } }
+                        p.executeQuery().use { it.next() }
                     }
+                    if (!parentExists) { c.rollback(); return@use false }
                     val count = c.prepareStatement("""SELECT count(*) FROM parent_pairing_otp_attempts
                         WHERE parent_device_id=? AND attempted_at>now()-interval '15 minutes'""").use { p ->
                         p.setObject(1, parentId)
