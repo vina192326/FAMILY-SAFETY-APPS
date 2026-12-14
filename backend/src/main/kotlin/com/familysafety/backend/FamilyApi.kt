@@ -538,18 +538,33 @@ private suspend fun io.ktor.server.routing.RoutingContext.bootstrapFamilyDevice(
     if (request.installFingerprint.length !in 16..128) return call.familyFail("INSTALL_FINGERPRINT_INVALID")
     val token = familyToken()
     val otp = if (role == "KIDS") familyOtp() else null
-    val expiry = if (otp != null) Instant.now().plusSeconds(600) else null
+    val expiry = if (otp != null) familyDb.connection.use { c ->
+        val config = c.prepareStatement("SELECT expiry_enabled,duration_value,duration_unit FROM kids_otp_expiry_settings WHERE singleton=true").use { p ->
+            p.executeQuery().use { r -> if (r.next()) Triple(r.getBoolean(1),r.getInt(2),r.getString(3)) else Triple(true,10,"MINUTES") }
+        }
+        if (!config.first) null else {
+            val now = OffsetDateTime.now(ZoneOffset.UTC)
+            when (config.third.uppercase()) {
+                "MINUTES" -> now.plusMinutes(config.second.toLong())
+                "HOURS" -> now.plusHours(config.second.toLong())
+                "DAYS" -> now.plusDays(config.second.toLong())
+                "MONTHS" -> now.plusMonths(config.second.toLong())
+                else -> now.plusMinutes(10)
+            }
+        }
+    } else null
     val deviceId = familyDb.connection.use { c ->
         c.prepareStatement("INSERT INTO app_devices(role,install_fingerprint,token_hash) VALUES(?,?,?) ON CONFLICT(role,install_fingerprint) DO UPDATE SET last_seen_at=now(),token_hash=EXCLUDED.token_hash RETURNING id").use { p ->
             p.setString(1, role); p.setString(2, request.installFingerprint); p.setString(3, familyHashToken(token))
             p.executeQuery().use { r -> r.next(); r.getObject(1, UUID::class.java) }
         }
     }
-    if (otp != null && expiry != null) {
+    if (otp != null) {
         familyDb.connection.use { c ->
             c.prepareStatement("INSERT INTO pairing_otps(kids_device_id,otp_hash,expires_at) VALUES(?,?,?)").use { p ->
                 p.setObject(1, deviceId); p.setString(2, familySha(otp + familyEnv("TOKEN_PEPPER")))
-                p.setObject(3, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
+                if (expiry == null) p.setNull(3, java.sql.Types.TIMESTAMP_WITH_TIMEZONE) else p.setObject(3, expiry)
+                p.executeUpdate()
             }
         }
     }
