@@ -546,12 +546,12 @@ private fun KidsModeScreen(api: KidsApi) {
                             Text("Parent link: $pairingStatus", fontWeight = FontWeight.SemiBold)
                             Text("Kids Device ID (share with Parent for paid linking)", fontWeight = FontWeight.Bold)
                             Text(if (kidsDeviceId.isBlank()) "Loading device ID…" else kidsDeviceId, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Owner Free Permit OTP — only generate this when Owner is granting free access. Paid plans do not use this OTP.", fontWeight = FontWeight.Bold)
+                            Text("Kids OTP — Parent enters this code to verify this Kids device for a paid plan. Owner can also use a fresh OTP for a separately approved Free Permit.", fontWeight = FontWeight.Bold)
                             Text(if (otp.isBlank()) "No free-access OTP generated." else otp, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                             if (expiry.isNotBlank()) Text("Expires: $expiry", fontSize = 11.sp)
                             OutlinedButton(enabled = ready && !busy, onClick = {
-                                scope.launch { busy = true; runCatching { val code = api.rotateOtp(); otp = code.optString("pairingOtp"); expiry = code.optString("expiresAt"); message = "One-time Owner Free Permit OTP generated. Paid plans do not use it." }.onFailure { error = it.message }; busy = false }
-                            }) { Text("Generate Owner Free Permit OTP") }
+                                scope.launch { busy = true; runCatching { val code = api.rotateOtp(); otp = code.optString("pairingOtp"); expiry = code.optString("expiresAt"); message = "One-time Kids OTP generated. Parent can verify it for paid linking, or Owner can use it for a free Permit. It expires in 10 minutes and works once." }.onFailure { error = it.message }; busy = false }
+                            }) { Text("Generate Kids OTP (Parent / Owner)") }
                             OutlinedButton(enabled = ready && !busy, onClick = {
                                 scope.launch {
                                     busy = true
@@ -623,41 +623,9 @@ private fun KidsModeScreen(api: KidsApi) {
                 item {
                     Card {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("New Parent link requests", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            Text("Paid linking does not use OTP. Review each Parent device and approve only the Parent you want to connect.")
-                            if (pendingPairingRequests.length() == 0) Text("No pending Parent requests.")
-                            for (index in 0 until pendingPairingRequests.length()) {
-                                val request = pendingPairingRequests.optJSONObject(index) ?: JSONObject()
-                                val requestId = request.optString("requestId")
-                                val parentId = request.optString("parentDeviceId")
-                                Text("Parent device: $parentId", fontWeight = FontWeight.SemiBold)
-                                Text("Request expires: ${request.optString("expiresAt")}", fontSize = 11.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(enabled = !busy && requestId.isNotBlank(), onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            runCatching {
-                                                api.approvePairingRequest(requestId)
-                                                pendingPairingRequests = api.pendingPairingRequests()
-                                                linkedParents = api.linkedParentDevices()
-                                                message = "Parent request approved. Parent can now select a paid plan."
-                                            }.onFailure { error = it.message }
-                                            busy = false
-                                        }
-                                    }) { Text("Approve Parent") }
-                                    OutlinedButton(enabled = !busy && requestId.isNotBlank(), onClick = {
-                                        scope.launch {
-                                            busy = true
-                                            runCatching {
-                                                api.rejectPairingRequest(requestId)
-                                                pendingPairingRequests = api.pendingPairingRequests()
-                                                message = "Parent request declined."
-                                            }.onFailure { error = it.message }
-                                            busy = false
-                                        }
-                                    }) { Text("Decline") }
-                                }
-                            }
+                            Text("Parent linking", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("Paid Parent link अब Kids के one-time OTP से verify होता है। Parent OTP verify करके plan और payment पूरा करेगा। Permit जारी होते ही link अपने-आप connect होगा; इस flow में Approve / Decline request नहीं आएगी।")
+                            Text("OTP केवल इसी Kids device के लिए है, 10 मिनट में expire होता है और एक बार इस्तेमाल किया जा सकता है।")
                         }
                     }
                 }
