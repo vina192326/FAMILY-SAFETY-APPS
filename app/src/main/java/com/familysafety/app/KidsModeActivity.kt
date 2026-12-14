@@ -481,7 +481,6 @@ private fun KidsModeScreen(api: KidsApi) {
     var lastSosQueued by remember { mutableStateOf(false) }
     var latestSafetyEvents by remember { mutableStateOf(JSONArray()) }
     var linkedParents by remember { mutableStateOf(JSONArray()) }
-    var pendingPairingRequests by remember { mutableStateOf(JSONArray()) }
     var kidsDeviceId by remember { mutableStateOf("") }
     var parentToRemove by remember { mutableStateOf("") }
     var linksBusy by remember { mutableStateOf(false) }
@@ -523,14 +522,7 @@ private fun KidsModeScreen(api: KidsApi) {
         runCatching { api.uploadPermissions(permissionSnapshot(context)) }.onFailure { error = it.message }
     }
 
-    LaunchedEffect(ready) {
-        if (ready) {
-            while (true) {
-                runCatching { pendingPairingRequests = api.pendingPairingRequests() }
-                kotlinx.coroutines.delay(5000)
-            }
-        }
-    }
+
 
     MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF1E3A8A), secondary = androidx.compose.ui.graphics.Color(0xFF0D9488))) {
         Surface(Modifier.fillMaxSize()) {
