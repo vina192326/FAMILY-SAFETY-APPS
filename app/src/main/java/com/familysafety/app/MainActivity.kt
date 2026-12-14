@@ -609,41 +609,24 @@ Renewal: ${permit.optString("renewalLabel")}""")
                 }
             }
             "Pair Device" -> {
-                item { Text("Enter the Kids Device ID shown in Kids Mode. The Kids device will receive a request and must approve this Parent before plans are shown. Paid plans do not use OTP verification.", color = Muted) }
-                item { OutlinedTextField(kidsIdInput, { kidsIdInput = it.trim().take(64) }, Modifier.fillMaxWidth(), label = { Text("Kids Device ID") }, singleLine = true) }
+                item { Text("Kids Mode में दिख रहा 6-digit OTP यहाँ डालें। Server OTP और Parent device verify करेगा। सफल verification के बाद plan चुनें; Kids की अलग Approve/Decline अनुमति की जरूरत नहीं होगी.", color = Muted) }
+                item { OutlinedTextField(kidsIdInput, { kidsIdInput = it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(), label = { Text("Kids OTP (6 digits)") }, singleLine = true) }
                 item {
-                    Button(enabled = kidsIdInput.isNotBlank() && !loading, onClick = {
+                    Button(enabled = kidsIdInput.length == 6 && !loading, onClick = {
                         scope.launch {
                             loading = true
                             runCatching {
-                                val request = api.requestKidsPairing(kidsIdInput.trim())
-                                val requestId = request.getString("requestId")
-                                message = "Request sent to Kids device. Waiting for approval…"
-                                var approved = false
-                                var rejected = false
-                                for (attempt in 0 until 120) {
-                                    delay(2000)
-                                    val status = api.pairingRequestStatus(requestId)
-                                    when (status.optString("status")) {
-                                        "APPROVED" -> {
-                                            pairingSessionId = status.getString("pairingSessionId")
-                                            onSelectedDevice(status.getString("kidsDeviceId"))
-                                            planList = api.plans(pairingSessionId)
-                                            activePage = "Select Plan"
-                                            message = "Kids device approved this Parent. Select a paid plan."
-                                            approved = true
-                                            break
-                                        }
-                                        "REJECTED" -> { rejected = true; break }
-                                        "EXPIRED" -> break
-                                    }
-                                }
-                                if (!approved) message = if (rejected) "Kids device declined this Parent request."
-                                    else "Still waiting for Kids approval. If the request expires, send a new one."
-                            }.onFailure { message = it.message ?: "Unable to request Kids approval" }
+                                val verified = api.validatePairingOtp(kidsIdInput)
+                                pairingSessionId = verified.getString("pairingSessionId")
+                                onSelectedDevice(verified.getString("kidsDeviceId"))
+                                planList = api.plans(pairingSessionId)
+                                activePage = "Select Plan"
+                                kidsIdInput = ""
+                                message = "Kids OTP verified. Select a plan; the link activates automatically after Permit issuance."
+                            }.onFailure { message = it.message ?: "OTP verification failed" }
                             loading = false
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text(if (loading) "Waiting for Kids approval…" else "Request Kids approval") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (loading) "Verifying OTP…" else "Verify OTP & Continue") }
                 }
             }
             "Select Plan" -> {
