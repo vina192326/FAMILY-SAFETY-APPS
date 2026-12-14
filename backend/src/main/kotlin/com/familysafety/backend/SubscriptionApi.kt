@@ -283,7 +283,7 @@ fun Route.subscriptionAndLifetimeRoutes() {
                 c.autoCommit = false
                 try {
                     val otpRow = c.prepareStatement("""SELECT id,kids_device_id FROM pairing_otps
-                        WHERE otp_hash=? AND consumed_at IS NULL AND expires_at>now()
+                        WHERE otp_hash=? AND consumed_at IS NULL AND (expires_at IS NULL OR expires_at>now())
                         ORDER BY created_at DESC LIMIT 1 FOR UPDATE""").use { p ->
                         p.setString(1, otpHash)
                         p.executeQuery().use { r ->
