@@ -16,10 +16,13 @@ This document is the authoritative record of the product owner's licensing decis
 ## Kids Mode
 
 - Kids Mode is completely free and has no login, subscription, Permit, purchase or payment flow.
-- Kids displays its Device ID and generates a short-lived, one-use OTP (10 minutes) for Parent paid linking or Owner-issued free Permit verification.
+- Kids displays its Device ID and generates a one-use OTP for Parent paid linking or Owner-issued free Permit verification. Owner controls whether OTPs expire; when enabled, the duration is editable in minutes, hours, days or months. Default is 10 minutes. When disabled, the OTP has no time expiry but remains single-use and is invalidated when a replacement is generated.
 - Paid Parent linking does not require a separate Kids Approve/Decline action.
 - Never create or assign a Kids-owned Permit. The Permit belongs to the Parent-Kids relationship.
 - Each OTP is single-use. Generating a replacement invalidates any previous unconsumed OTP for that Kids device.
+
+
+- Owner Dashboard includes global Kids OTP expiry settings; changes apply to newly generated OTPs. OTPs already generated retain the expiry value assigned at generation time.
 
 ## Owner Dashboard
 
