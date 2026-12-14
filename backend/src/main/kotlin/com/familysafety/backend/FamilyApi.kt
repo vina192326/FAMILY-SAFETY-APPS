@@ -186,72 +186,51 @@ fun Route.familyApiRoutes() {
             call.respond(OtpResponse(otp, expiry.toString()))
         }
 
-        post("/parent/pairing/requests") {
+        post("/parent/pairing/validate") {
             val parentId = call.deviceId("PARENT") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            if (!parentFeatureAllowed(parentId, "PAIRING")) return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
-            val req = runCatching { call.receive<PairingRequestCreate>() }.getOrNull() ?: return@post call.familyFail("PAIRING_REQUEST_INVALID")
-            val kidsId = runCatching { UUID.fromString(req.kidsDeviceId) }.getOrNull() ?: return@post call.familyFail("KIDS_DEVICE_ID_INVALID")
-            val validKids = familyDb.connection.use { c -> c.prepareStatement("SELECT 1 FROM app_devices WHERE id=? AND role='KIDS'").use { p -> p.setObject(1,kidsId); p.executeQuery().use { it.next() } } }
-            if (!validKids) return@post call.familyFail("KIDS_DEVICE_NOT_FOUND", HttpStatusCode.NotFound)
-            val requestId = UUID.randomUUID()
-            val expiry = OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(10)
-            familyDb.connection.use { c ->
-                c.prepareStatement("UPDATE pairing_requests SET status='EXPIRED' WHERE parent_device_id=? AND kids_device_id=? AND status='PENDING'").use { p -> p.setObject(1,parentId); p.setObject(2,kidsId); p.executeUpdate() }
-                c.prepareStatement("INSERT INTO pairing_requests(id,parent_device_id,kids_device_id,status,expires_at) VALUES(?,?,?,'PENDING',?)").use { p -> p.setObject(1,requestId); p.setObject(2,parentId); p.setObject(3,kidsId); p.setObject(4,expiry); p.executeUpdate() }
-            }
-            call.respond(HttpStatusCode.Created, mapOf("requestId" to requestId.toString(),"status" to "PENDING","expiresAt" to expiry.toString(),"kidsDeviceId" to kidsId.toString()))
-        }
-
-        get("/parent/pairing/requests/{requestId}") {
-            val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            val requestId = call.parameters["requestId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return@get call.familyFail("PAIRING_REQUEST_ID_INVALID")
-            val row = familyDb.connection.use { c ->
-                c.prepareStatement("UPDATE pairing_requests SET status='EXPIRED' WHERE id=? AND parent_device_id=? AND status='PENDING' AND expires_at<=now()").use { p -> p.setObject(1,requestId); p.setObject(2,parentId); p.executeUpdate() }
-                c.prepareStatement("SELECT status,expires_at,pairing_session_id,kids_device_id FROM pairing_requests WHERE id=? AND parent_device_id=?").use { p -> p.setObject(1,requestId); p.setObject(2,parentId); p.executeQuery().use { r -> if (r.next()) listOf(r.getString(1),r.getObject(2).toString(),r.getObject(3)?.toString().orEmpty(),r.getObject(4).toString()) else null } }
-            } ?: return@get call.familyFail("PAIRING_REQUEST_NOT_FOUND", HttpStatusCode.NotFound)
-            call.respond(mapOf("status" to row[0],"expiresAt" to row[1],"pairingSessionId" to row[2],"kidsDeviceId" to row[3]))
-        }
-
-        get("/kids/pairing/requests") {
-            val kidsId = call.deviceId("KIDS") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            val rows = familyDb.connection.use { c ->
-                c.prepareStatement("SELECT r.id,r.parent_device_id,r.expires_at FROM pairing_requests r JOIN app_devices p ON p.id=r.parent_device_id AND p.role='PARENT' WHERE r.kids_device_id=? AND r.status='PENDING' AND r.expires_at>now() ORDER BY r.created_at").use { p -> p.setObject(1,kidsId); p.executeQuery().use { rs -> buildList { while (rs.next()) add(mapOf("requestId" to rs.getObject(1).toString(),"parentDeviceId" to rs.getObject(2).toString(),"expiresAt" to rs.getObject(3).toString())) } } }
-            }
-            call.respond(rows)
-        }
-
-        post("/kids/pairing/requests/{requestId}/approve") {
-            val kidsId = call.deviceId("KIDS") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            val requestId = call.parameters["requestId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return@post call.familyFail("PAIRING_REQUEST_ID_INVALID")
-            val result = familyDb.connection.use { c ->
+            if (!parentFeatureAllowed(parentId, "PAIRING") || !parentFeatureAllowed(parentId, "PLANS_PAYMENTS"))
+                return@post call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
+            val req = runCatching { call.receive<PairingOtpRequest>() }.getOrNull()
+                ?: return@post call.familyFail("PAIRING_OTP_INVALID")
+            if (!req.otp.matches(Regex("[0-9]{6}"))) return@post call.familyFail("PAIRING_OTP_INVALID", HttpStatusCode.Forbidden)
+            val pepper = familyEnv("TOKEN_PEPPER")
+            if (pepper.isBlank()) return@post call.familyFail("SERVER_SECURITY_CONFIGURATION_MISSING", HttpStatusCode.ServiceUnavailable)
+            val otpHash = familySha(req.otp + pepper)
+            val session = familyDb.connection.use { c ->
                 c.autoCommit = false
                 try {
-                    val parentId = c.prepareStatement("SELECT parent_device_id FROM pairing_requests WHERE id=? AND kids_device_id=? AND status='PENDING' AND expires_at>now() FOR UPDATE").use { p -> p.setObject(1,requestId); p.setObject(2,kidsId); p.executeQuery().use { r -> if (r.next()) r.getObject(1,UUID::class.java) else null } }
-                    if (parentId == null) { c.rollback(); null } else {
-                        val sessionId = UUID.randomUUID()
-                        val sessionExpiry = OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(15)
-                        c.prepareStatement("INSERT INTO pairing_sessions(id,parent_device_id,kids_device_id,expires_at) VALUES(?,?,?,?)").use { p -> p.setObject(1,sessionId); p.setObject(2,parentId); p.setObject(3,kidsId); p.setObject(4,sessionExpiry); p.executeUpdate() }
-                        c.prepareStatement("UPDATE pairing_requests SET status='APPROVED',pairing_session_id=?,responded_at=now() WHERE id=? AND status='PENDING'").use { p -> p.setObject(1,sessionId); p.setObject(2,requestId); if (p.executeUpdate()!=1) throw IllegalStateException("PAIRING_REQUEST_ALREADY_HANDLED") }
-                        c.commit()
-                        mapOf("status" to "APPROVED","pairingSessionId" to sessionId.toString(),"parentDeviceId" to parentId.toString(),"expiresAt" to sessionExpiry.toString())
+                    val kidsId = c.prepareStatement("""SELECT o.id,o.kids_device_id
+                        FROM pairing_otps o JOIN app_devices k ON k.id=o.kids_device_id AND k.role='KIDS'
+                        WHERE o.otp_hash=? AND o.consumed_at IS NULL AND o.expires_at>now()
+                        ORDER BY o.created_at DESC LIMIT 1 FOR UPDATE OF o""").use { p ->
+                        p.setString(1, otpHash)
+                        p.executeQuery().use { r -> if (r.next()) r.getObject(2, UUID::class.java) else null }
+                    } ?: run { c.rollback(); return@use null }
+                    val parentActive = c.prepareStatement("""SELECT 1 FROM app_devices p
+                        LEFT JOIN parent_access_controls a ON a.parent_device_id=p.id
+                        WHERE p.id=? AND p.role='PARENT' AND
+                          (COALESCE(a.account_status,'ACTIVE')='ACTIVE' OR
+                           (a.account_status='SUSPENDED' AND a.suspended_until IS NOT NULL AND a.suspended_until<=now()))""").use { p ->
+                        p.setObject(1, parentId); p.executeQuery().use { it.next() }
                     }
+                    if (!parentActive) { c.rollback(); return@use null }
+                    val sessionId = UUID.randomUUID()
+                    val sessionExpiry = OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(15)
+                    c.prepareStatement("INSERT INTO pairing_sessions(id,parent_device_id,kids_device_id,expires_at) VALUES(?,?,?,?)").use { p ->
+                        p.setObject(1, sessionId); p.setObject(2, parentId); p.setObject(3, kidsId); p.setObject(4, sessionExpiry); p.executeUpdate()
+                    }
+                    c.prepareStatement("UPDATE pairing_otps SET consumed_at=now() WHERE otp_hash=? AND consumed_at IS NULL").use { p ->
+                        p.setString(1, otpHash)
+                        if (p.executeUpdate() != 1) throw IllegalStateException("PAIRING_OTP_ALREADY_USED")
+                    }
+                    c.commit()
+                    Triple(sessionId, kidsId, sessionExpiry)
                 } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
-            } ?: return@post call.familyFail("PAIRING_REQUEST_EXPIRED_OR_HANDLED", HttpStatusCode.Conflict)
-            call.respond(result)
+            } ?: return@post call.familyFail("PAIRING_OTP_INVALID_OR_EXPIRED", HttpStatusCode.Forbidden)
+            call.respond(mapOf("status" to "OTP_VERIFIED", "pairingSessionId" to session.first.toString(),
+                "kidsDeviceId" to session.second.toString(), "expiresAt" to session.third.toString()))
         }
 
-        post("/kids/pairing/requests/{requestId}/reject") {
-            val kidsId = call.deviceId("KIDS") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            val requestId = call.parameters["requestId"]?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return@post call.familyFail("PAIRING_REQUEST_ID_INVALID")
-            val changed = familyDb.connection.use { c -> c.prepareStatement("UPDATE pairing_requests SET status='REJECTED',responded_at=now() WHERE id=? AND kids_device_id=? AND status='PENDING' AND expires_at>now()").use { p -> p.setObject(1,requestId); p.setObject(2,kidsId); p.executeUpdate() } }
-            if (changed != 1) return@post call.familyFail("PAIRING_REQUEST_EXPIRED_OR_HANDLED", HttpStatusCode.Conflict)
-            call.respond(mapOf("status" to "REJECTED"))
-        }
-
-        post("/parent/pairing/validate") {
-            if (call.deviceId("PARENT") == null) return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
-            call.familyFail("PAIRING_OTP_NOT_REQUIRED_USE_KIDS_APPROVAL", HttpStatusCode.Gone)
-        }
         get("/parent/plans") {
             val parentId = call.deviceId("PARENT") ?: return@get call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             if (!parentFeatureAllowed(parentId, "PLANS_PAYMENTS")) return@get call.familyFail("FEATURE_DISABLED", HttpStatusCode.Forbidden)
