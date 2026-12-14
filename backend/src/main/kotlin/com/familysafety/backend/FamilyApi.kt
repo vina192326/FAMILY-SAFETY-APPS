@@ -58,7 +58,8 @@ private fun familyBasicAuth() = Base64.getEncoder().encodeToString("${familyEnv(
 @Serializable data class DeviceBootstrapRequest(val installFingerprint: String)
 @Serializable data class DeviceIdentityRefreshRequest(val installFingerprint: String)
 @Serializable data class DeviceBootstrapResponse(val deviceId: String, val deviceToken: String, val pairingOtp: String? = null, val otpExpiresAt: String? = null)
-@Serializable data class OtpResponse(val pairingOtp: String, val expiresAt: String)
+@Serializable data class OtpResponse(val pairingOtp: String, val expiresAt: String?)
+@Serializable data class KidsOtpExpirySettingsRequest(val expiryEnabled: Boolean, val durationValue: Int, val durationUnit: String)
 @Serializable data class PairingOtpRequest(val otp: String)
 @Serializable data class PairingRequestCreate(val kidsDeviceId: String)
 @Serializable data class PairingSessionResponse(val pairingSessionId: String, val expiresAt: String, val kidsDeviceId: String)
@@ -166,24 +167,69 @@ fun Route.familyApiRoutes() {
             call.respond(rows)
         }
 
+        get("/private/settings/kids-otp-expiry") {
+            if (!ownerSessionValid(call)) return@get call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val settings = familyDb.connection.use { c ->
+                c.prepareStatement("SELECT expiry_enabled,duration_value,duration_unit FROM kids_otp_expiry_settings WHERE singleton=true").use { p ->
+                    p.executeQuery().use { r -> if (r.next()) Triple(r.getBoolean(1),r.getInt(2),r.getString(3)) else Triple(true,10,"MINUTES") }
+                }
+            }
+            call.respond(mapOf("expiryEnabled" to settings.first, "durationValue" to settings.second, "durationUnit" to settings.third))
+        }
+
+        post("/private/settings/kids-otp-expiry") {
+            if (!ownerSessionValid(call)) return@post call.familyFail("OWNER_SESSION_REQUIRED", HttpStatusCode.Unauthorized)
+            val req = runCatching { call.receive<KidsOtpExpirySettingsRequest>() }.getOrNull()
+                ?: return@post call.familyFail("OTP_EXPIRY_SETTINGS_INVALID")
+            val unit = req.durationUnit.uppercase()
+            val valid = when (unit) {
+                "MINUTES" -> req.durationValue in 1..525600
+                "HOURS" -> req.durationValue in 1..8760
+                "DAYS" -> req.durationValue in 1..365
+                "MONTHS" -> req.durationValue in 1..12
+                else -> false
+            }
+            if (!valid) return@post call.familyFail("OTP_EXPIRY_SETTINGS_INVALID")
+            familyDb.connection.use { c ->
+                c.prepareStatement("""INSERT INTO kids_otp_expiry_settings(singleton,expiry_enabled,duration_value,duration_unit,updated_at)
+                    VALUES(TRUE,?,?,?,now()) ON CONFLICT(singleton) DO UPDATE SET
+                    expiry_enabled=EXCLUDED.expiry_enabled,duration_value=EXCLUDED.duration_value,
+                    duration_unit=EXCLUDED.duration_unit,updated_at=now()""").use { p ->
+                    p.setBoolean(1, req.expiryEnabled); p.setInt(2, req.durationValue); p.setString(3, unit); p.executeUpdate()
+                }
+            }
+            call.respond(mapOf("saved" to true, "expiryEnabled" to req.expiryEnabled, "durationValue" to req.durationValue, "durationUnit" to unit))
+        }
+
         post("/kids/pairing-otp/rotate") {
             val kidsId = call.deviceId("KIDS") ?: return@post call.familyFail("DEVICE_AUTH_REQUIRED", HttpStatusCode.Unauthorized)
             val otp = familyOtp()
-            val expiry = Instant.now().plusSeconds(600)
-            familyDb.connection.use { c ->
+            val expiry = familyDb.connection.use { c ->
                 c.autoCommit = false
                 try {
+                    val config = c.prepareStatement("SELECT expiry_enabled,duration_value,duration_unit FROM kids_otp_expiry_settings WHERE singleton=true").use { p ->
+                        p.executeQuery().use { r -> if (r.next()) Triple(r.getBoolean(1),r.getInt(2),r.getString(3)) else Triple(true,10,"MINUTES") }
+                    }
+                    val now = OffsetDateTime.now(ZoneOffset.UTC)
+                    val expiresAt = if (!config.first) null else when (config.third.uppercase()) {
+                        "MINUTES" -> now.plusMinutes(config.second.toLong())
+                        "HOURS" -> now.plusHours(config.second.toLong())
+                        "DAYS" -> now.plusDays(config.second.toLong())
+                        "MONTHS" -> now.plusMonths(config.second.toLong())
+                        else -> now.plusMinutes(10)
+                    }
                     c.prepareStatement("UPDATE pairing_otps SET consumed_at=now() WHERE kids_device_id=? AND consumed_at IS NULL").use { p ->
                         p.setObject(1, kidsId); p.executeUpdate()
                     }
                     c.prepareStatement("INSERT INTO pairing_otps(kids_device_id,otp_hash,expires_at) VALUES(?,?,?)").use { p ->
                         p.setObject(1, kidsId); p.setString(2, familySha(otp + familyEnv("TOKEN_PEPPER")))
-                        p.setObject(3, OffsetDateTime.ofInstant(expiry, ZoneOffset.UTC)); p.executeUpdate()
+                        if (expiresAt == null) p.setNull(3, java.sql.Types.TIMESTAMP_WITH_TIMEZONE) else p.setObject(3, expiresAt)
+                        p.executeUpdate()
                     }
-                    c.commit()
+                    c.commit(); expiresAt
                 } catch (e: Exception) { c.rollback(); throw e } finally { c.autoCommit = true }
             }
-            call.respond(OtpResponse(otp, expiry.toString()))
+            call.respond(OtpResponse(otp, expiry?.toString()))
         }
 
         post("/parent/pairing/validate") {
@@ -224,7 +270,7 @@ fun Route.familyApiRoutes() {
                 try {
                     val kidsId = c.prepareStatement("""SELECT o.id,o.kids_device_id
                         FROM pairing_otps o JOIN app_devices k ON k.id=o.kids_device_id AND k.role='KIDS'
-                        WHERE o.otp_hash=? AND o.consumed_at IS NULL AND o.expires_at>now()
+                        WHERE o.otp_hash=? AND o.consumed_at IS NULL AND (o.expires_at IS NULL OR o.expires_at>now())
                         ORDER BY o.created_at DESC LIMIT 1 FOR UPDATE OF o""").use { p ->
                         p.setString(1, otpHash)
                         p.executeQuery().use { r -> if (r.next()) r.getObject(2, UUID::class.java) else null }
