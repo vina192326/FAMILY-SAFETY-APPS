@@ -7,16 +7,16 @@
 The target product is one Android application with three separated experiences:
 - **Parent Mode** — direct Parent Dashboard; no account login.
   Parent installation/account has no login or general subscription; a separate paid Permit is required for each Parent–Kids device link.
-- **Kids Mode** — free to use, no subscription/payment; approves each paid Parent link request and generates a temporary OTP only for Owner-issued free Permits.
+- **Kids Mode** — free to use, no subscription/payment; generates a temporary one-use OTP for paid Parent linking or the separate Owner Free Permit flow. No Kids approval/decline is required for paid linking.
 - **Private settings entry** — neutral public label; Owner Dashboard is shown only after server-side Owner authentication.
 
 ## Repository status
 
 The backend foundation in `backend/` includes:
 - Parent/Kids device bootstrap and device-scoped bearer tokens.
-- Kids OTP creation/rotation exclusively for Owner-issued free Permits, with rate-limited Owner verification.
-- Paid Parent pairing uses Kids Device ID plus explicit Kids-side approval/decline; no OTP is used for paid checkout.
-- Pairing-session-gated subscription plan catalogue after Kids approval.
+- Kids OTP creation/rotation for paid Parent linking and separately for Owner-issued free Permits; Parent and Owner OTP attempts are rate-limited.
+- Paid Parent pairing uses a one-use Kids OTP, then plan selection and server-verified payment. Permit issuance automatically activates the exact Parent–Kids link without a Kids approval/decline step.
+- Pairing-session-gated subscription plan catalogue after successful Kids OTP verification.
 - Server-created Razorpay orders and server-side payment signature   payment-resource verification.
 - Unique Permit issuance and device binding in one PostgreSQL transaction after captured payment.
 - Kids reconnect for an existing valid Permit without another OTP.
@@ -24,7 +24,7 @@ The backend foundation in `backend/` includes:
 - Owner password-only authentication with optional User ID, generic invalid-credential message, BCrypt password hashes, rate-limited login, short-lived sessions and password rotation.
 - Dynamic history retention foundation: offline retention window, immutable 24-hour timer after first Parent view, and Parent delete controls.
 
-The single Android app module in `app/` now contains separate Parent and Kids screens. Parent mode has no-login device bootstrap, encrypted token storage, linked-device/history APIs, Kids approval → plan catalogue → Razorpay order creation, 24h/7d retention, PDF preference, Kids live telemetry viewer with 15-second polling and Maps deep link, 20-key permission status viewer, and PDF save/share. Kids mode has its own encrypted device token, per-Parent link approval inbox, Owner-only free Permit OTP generation, one-button 20-step permission/capability wizard, Kids permission snapshot upload, manual sync, and explicit visible foreground live-location sharing that submits telemetry and LOCATION history; optional APP_USAGE history is sent only with Usage Access. Parent remains a viewer/controller; Kids is the data source.
+The single Android app module in `app/` now contains separate Parent and Kids screens. Parent mode has no-login device bootstrap, encrypted token storage, linked-device/history APIs, Kids OTP verification → plan catalogue → Razorpay order creation, 24h/7d retention, PDF preference, Kids live telemetry viewer with 15-second polling and Maps deep link, 20-key permission status viewer, and PDF save/share. Kids mode has its own encrypted device token, per-Parent link management, Kids OTP generation for paid linking and Owner Free Permits, one-button 20-step permission/capability wizard, Kids permission snapshot upload, manual sync, and explicit visible foreground live-location sharing that submits telemetry and LOCATION history; optional APP_USAGE history is sent only with Usage Access. Parent remains a viewer/controller; Kids is the data source.
 
 Owner-only Parent account access policy: [20 per-Parent feature switches, suspension, blacklist and delete behavior](docs/OWNER_PARENT_ACCESS_CONTROL.md).
 
