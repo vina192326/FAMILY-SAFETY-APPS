@@ -533,9 +533,9 @@ private fun KidsModeScreen(api: KidsApi) {
                             Text(if (kidsDeviceId.isBlank()) "Loading device ID…" else kidsDeviceId, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text("Kids OTP — Parent enters this code to verify this Kids device for a paid plan. Owner can also use a fresh OTP for a separately approved Free Permit.", fontWeight = FontWeight.Bold)
                             Text(if (otp.isBlank()) "No Kids OTP generated." else otp, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                            if (expiry.isNotBlank()) Text("Expires: $expiry", fontSize = 11.sp)
+                            if (expiry.isNotBlank()) Text("Expires: $expiry", fontSize = 11.sp) else if (otp.isNotBlank()) Text("No time expiry — this OTP remains one-use and is replaced when a new OTP is generated.", fontSize = 11.sp)
                             OutlinedButton(enabled = ready && !busy, onClick = {
-                                scope.launch { busy = true; runCatching { val code = api.rotateOtp(); otp = code.optString("pairingOtp"); expiry = code.optString("expiresAt"); message = "One-time Kids OTP generated. Parent can verify it for paid linking, or Owner can use it for a free Permit. It expires in 10 minutes and works once." }.onFailure { error = it.message }; busy = false }
+                                scope.launch { busy = true; runCatching { val code = api.rotateOtp(); otp = code.optString("pairingOtp"); expiry = code.optString("expiresAt"); message = if (expiry.isBlank()) "Kids OTP generated with no time expiry. It can be used once and is invalidated when replaced." else "Kids OTP generated. It expires at $expiry and works once." }.onFailure { error = it.message }; busy = false }
                             }) { Text("Generate Kids OTP (Parent / Owner)") }
                             OutlinedButton(enabled = ready && !busy, onClick = {
                                 scope.launch {
