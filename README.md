@@ -1,8 +1,8 @@
 # FAMILY SAFETY — One Android APK
 
-> **Confirmed licensing rules:** See [docs/CONFIRMED_LICENSING_RULES.md](docs/CONFIRMED_LICENSING_RULES.md) for the authoritative Parent/Kids/Owner pricing and Permit rules.\n>\n> **Product vision:** See [docs/PRODUCT_VISION_ROADMAP.md](docs/PRODUCT_VISION_ROADMAP.md) for the future multi-Parent/multi-Kids architecture, consent model, Android limitations and phased delivery gates.
+> **Confirmed licensing rules:** See [docs/CONFIRMED_LICENSING_RULES.md](docs/CONFIRMED_LICENSING_RULES.md) for the authoritative Parent/Kids/Owner pricing and Permit rules.\n>\n> **Product vision:** See [docs/PRODUCT_VISION_ROADMAP.md](docs/PRODUCT_VISION_ROADMAP.md) for the future multi Parent/multi Kids architecture, consent model, Android limitations and phased delivery gates.
 >
-> **AI Studio handoff:** See [docs/AI_STUDIO_FINAL_HANDOFF.md](docs/AI_STUDIO_FINAL_HANDOFF.md) for the three-mode acceptance checklist, exact deployment requirements, and a safe AI Studio prompt. The root React/Vite preview is UI-only; it is not the native Android app. A generated provider HTTPS backend URL and PostgreSQL are required for real Parent↔Kids operation. No custom domain is required.
+> **AI Studio handoff:** See [docs/AI_STUDIO_FINAL_HANDOFF.md](docs/AI_STUDIO_FINAL_HANDOFF.md) for the three mode acceptance checklist, exact deployment requirements, and a safe AI Studio prompt. The root React/Vite preview is UI-only; it is not the native Android app. A generated provider HTTPS backend URL and PostgreSQL are required for real Parent↔Kids operation. No custom domain is required.
 
 The target product is one Android application with three separated experiences:
 - **Parent Mode** — direct Parent Dashboard; no account login.
@@ -17,7 +17,7 @@ The backend foundation in `backend/` includes:
 - Kids OTP creation/rotation exclusively for Owner-issued free Permits, with rate-limited Owner verification.
 - Paid Parent pairing uses Kids Device ID plus explicit Kids-side approval/decline; no OTP is used for paid checkout.
 - Pairing-session-gated subscription plan catalogue after Kids approval.
-- Server-created Razorpay orders and server-side payment signature + payment-resource verification.
+- Server-created Razorpay orders and server-side payment signature   payment-resource verification.
 - Unique Permit issuance and device binding in one PostgreSQL transaction after captured payment.
 - Kids reconnect for an existing valid Permit without another OTP.
 - Parent linked-device and purchase history endpoints.
@@ -59,4 +59,4 @@ Kids Mode detail and permission matrix: `docs/KIDS_MODE_IMPLEMENTATION_STATUS.md
 
 ## Google AI Studio — Kids Mode UI
 
-A separate responsive React + Vite Kids Mode design preview is available at the repository root (`src/`, `index.html`, `package.json`). Import this GitHub repository into Google AI Studio Build mode using **Add files (+) → Import from GitHub**. Setup instructions and limitations: [Google AI Studio Kids Mode guide](docs/GOOGLE_AI_STUDIO_KIDS_MODE.md). This web preview is UI-only; real Android permissions, location, SOS, pairing and Permit actions remain in the native Android app/backend and are not simulated as live services.
+A separate responsive React   Vite Kids Mode design preview is available at the repository root (`src/`, `index.html`, `package.json`). Import this GitHub repository into Google AI Studio Build mode using **Add files ( ) → Import from GitHub**. Setup instructions and limitations: [Google AI Studio Kids Mode guide](docs/GOOGLE_AI_STUDIO_KIDS_MODE.md). This web preview is UI-only; real Android permissions, location, SOS, pairing and Permit actions remain in the native Android app/backend and are not simulated as live services.
